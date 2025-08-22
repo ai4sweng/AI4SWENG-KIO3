@@ -6,7 +6,7 @@ name: Smart Issue Router to Project Columns
 
 on:
   issues:
-    types: [opened]
+    types: [opened, edited]
 
 jobs:
   assign-to-project:
@@ -50,19 +50,19 @@ jobs:
                       title
                       fields(first: 20) {
                         nodes {
-                        __typename
-                        ... on ProjectV2FieldCommon {
-                          id
-                          name
-                          dataType
-                          }
+                          __typename
                           ... on ProjectV2FieldCommon {
-                          id
-                          name
-                          dataType
-                          options {
                             id
                             name
+                            dataType
+                          }
+                          ... on ProjectV2SingleSelectField {
+                            id
+                            name
+                            dataType
+                            options {
+                              id
+                              name
                             }
                           }
                         }
