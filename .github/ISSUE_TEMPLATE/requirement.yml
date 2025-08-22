@@ -1,0 +1,92 @@
+name: 📄 Create New Requirement
+
+description: Use this template to create a new functional or non-functional requirement.
+title: "[REQ]: "
+labels: ["Requirements"]
+assignees: []
+
+body:
+  - type: input
+    id: req_id
+    attributes:
+      label: Requirement ID
+      description: Use format like FR-KIO3-03 or NFR-KIO3-01
+      placeholder: FR-KIO3-XX
+    validations:
+      required: true
+
+  - type: input
+    id: title
+    attributes:
+      label: Title
+      placeholder: e.g., Trace Generation Support
+    validations:
+      required: true
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective (Purpose)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description (Scope)
+    validations:
+      required: false
+
+  - type: input
+    id: owner
+    attributes:
+      label: Owner (Partner)
+    validations:
+      required: true
+
+  - type: input
+    id: contributors
+    attributes:
+      label: Contributors (Partner)
+    validations:
+      required: false
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - High
+        - Medium
+        - Low
+    validations:
+      required: true
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints / Assumptions
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+
+  - type: textarea
+    id: dependency
+    attributes:
+      label: Dependency (Relationship)
+
+  - type: checkboxes
+    id: project_assignment
+    attributes:
+      label: Project Assignment
+      description: Please confirm this requirement is created within a selected GitHub Project.
+      options:
+        - label: "✅ I confirm this requirement will be linked to a GitHub Project manually during creation."
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: "➡️ After submission, this requirement must be added to the **AI4SWENG KIO3** project in the **Requirements** column, either manually or by automation."
