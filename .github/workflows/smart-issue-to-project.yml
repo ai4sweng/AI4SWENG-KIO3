@@ -19,10 +19,10 @@ jobs:
       - name: Assign issue to AI4SWENG KIO3 project
         uses: actions/github-script@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.PAT_TOKEN }}
           script: |
             const org = "ai4sweng";
-            const projectNumber = 52;
+            const projectNumber = 35;
             const projectTitle = "AI4SWENG KIO3";
             const title = context.payload.issue.title;
             const labels = context.payload.issue.labels.map(l => l.name);
@@ -51,11 +51,6 @@ jobs:
                       fields(first: 20) {
                         nodes {
                           __typename
-                          ... on ProjectV2FieldCommon {
-                            id
-                            name
-                            dataType
-                          }
                           ... on ProjectV2SingleSelectField {
                             id
                             name
@@ -64,6 +59,11 @@ jobs:
                               id
                               name
                             }
+                          }
+                          ... on ProjectV2FieldCommon {
+                            id
+                            name
+                            dataType
                           }
                         }
                       }
@@ -74,7 +74,10 @@ jobs:
             `);
 
             const project = projects.organization.projectsV2.nodes.find(p => p.number === projectNumber && p.title === projectTitle);
-            if (!project) throw new Error("❌ Project not found");
+            if (!project) {
+              console.error("❌ Project not found. Ensure the project number and title are correct.");
+              throw new Error("❌ Project not found");
+            }
 
             // Add issue to project
             const itemRes = await github.graphql(`
@@ -92,8 +95,13 @@ jobs:
 
             // Set status column
             const statusField = project.fields.nodes.find(f => f.name === "Status");
-            const option = statusField.options.find(o => o.name.toLowerCase() === column.toLowerCase());
+            if (!statusField) throw new Error("❌ Status field not found in project");
 
+            if (!statusField.options) {
+              throw new Error("❌ Options not found in the 'Status' field. Ensure the field is configured correctly in the project.");
+            }
+
+            const option = statusField.options.find(o => o.name.toLowerCase() === column.toLowerCase());
             if (!option) throw new Error(`❌ Column option '${column}' not found in project field 'Status'`);
 
             await github.graphql(`
