@@ -3,9 +3,12 @@ import json
 from loguru import logger
 
 from src.core.dependencies import LLMFactoryDep, UserStoryRepositoryDep
+from src.features.user_story.handlers import EvaluateUserStoriesHandler
 from src.features.user_story.models import UserStory
 from src.features.user_story.prompt import GENERATE_USER_STORIES_TEMPLATE
 from src.features.user_story.schemas import (
+    EvaluateUserStoriesAggregateOut,
+    EvaluateUserStoriesIn,
     GenerateUserStoriesIn,
     GenerateUserStoriesOut,
     UserStoryOut,
@@ -37,3 +40,24 @@ class UserStoryController:
 
         user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]
         return GenerateUserStoriesOut(user_stories=user_stories_out)
+
+    async def post_evaluate_user_stories(
+        self,
+        request: EvaluateUserStoriesIn,
+    ) -> EvaluateUserStoriesAggregateOut:
+        logger.trace("evaluating user stories")
+
+        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        handler = EvaluateUserStoriesHandler(llm)
+        coverage, correctness, qus = await handler.handle(
+            text=request.text,
+            user_stories=request.user_stories,
+            chunking_strategy=request.chunking_strategy,
+        )
+
+        return EvaluateUserStoriesAggregateOut(
+            id=request.id,
+            coverage=coverage,
+            correctness=correctness,
+            qus=qus,
+        )

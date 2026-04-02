@@ -18,3 +18,16 @@ class UserStoryOut(BaseModel):
 
 class GenerateUserStoriesOut(BaseModel):
     user_stories: list[UserStoryOut]
+
+
+class EvaluateUserStoriesIn(BaseModel):
+    id: str
+    user_stories: list[UserStoryOut]
+    text: str
+    chunking_strategy: str
+
+class EvaluateUserStoriesAggregateOut(BaseModel):
+    id: str
+    coverage: float
+    correctness: float
+    qus: dict[str, float]
