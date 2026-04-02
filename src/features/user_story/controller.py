@@ -35,7 +35,7 @@ class UserStoryController:
         llm_response = await llm.generate(prompt)
 
         json_list = json.loads(llm_response)
-        user_stories = [UserStory(None, us) for us in json_list]
+        user_stories = [UserStory(text=us) for us in json_list]
         user_stories = await self.user_story_repo.save(user_stories)
 
         user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]

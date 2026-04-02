@@ -11,12 +11,22 @@ class Config(BaseSettings):
     API_KEY: str
     API_KEY_HEADER: str
 
+    DATABASE_ADDRESS: str
+    DATABASE_PORT: int
+    DATABASE_USER: str
+    DATABASE_PASSWORD: str
+    DATABASE_NAME: str
+
     OPENAI_API_KEY: str
 
     model_config = SettingsConfigDict(
         case_sensitive=True,
         env_file=".env",
     )
+
+    @property
+    def DATABASE_URL(self) -> str:
+        return f"postgresql+asyncpg://{self.DATABASE_USER}:{self.DATABASE_PASSWORD}@{self.DATABASE_ADDRESS}:{self.DATABASE_PORT}/{self.DATABASE_NAME}"
 
 
 @lru_cache
