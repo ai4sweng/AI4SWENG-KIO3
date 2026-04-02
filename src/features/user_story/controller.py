@@ -1,7 +1,10 @@
+import json
+
 from loguru import logger
 
-from src.core.dependencies import LLMDep, UserStoryRepositoryDep
+from src.core.dependencies import LLMFactoryDep, UserStoryRepositoryDep
 from src.features.user_story.models import UserStory
+from src.features.user_story.prompt import GENERATE_USER_STORIES_TEMPLATE
 from src.features.user_story.schemas import (
     GenerateUserStoriesIn,
     GenerateUserStoriesOut,
@@ -10,19 +13,26 @@ from src.features.user_story.schemas import (
 
 
 class UserStoryController:
-    def __init__(self, llm: LLMDep, user_story_repo: UserStoryRepositoryDep) -> None:
-        self.llm = llm
+    def __init__(
+        self,
+        llm_factory: LLMFactoryDep,
+        user_story_repo: UserStoryRepositoryDep,
+    ) -> None:
+        self.llm_factory = llm_factory
         self.user_story_repo = user_story_repo
 
     async def post_generate_user_stories(
         self,
         request: GenerateUserStoriesIn,
     ) -> GenerateUserStoriesOut:
-        logger.debug("generating a mock user story")
+        logger.trace("generating user stories")
 
-        prompt = request.text
-        llm_response = await self.llm.generate(prompt)
-        user_stories = [UserStory(id=None, text=llm_response)]
+        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        prompt = GENERATE_USER_STORIES_TEMPLATE.format(text=request.text)
+        llm_response = await llm.generate(prompt)
+
+        json_list = json.loads(llm_response)
+        user_stories = [UserStory(None, us) for us in json_list]
         user_stories = await self.user_story_repo.save(user_stories)
 
         user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]

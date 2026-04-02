@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from main import app
 from src.core.authentication import _with_authentication
-from src.core.dependencies import LLMDep, UserStoryRepositoryDep
+from src.core.dependencies import LLMFactoryDep, UserStoryRepositoryDep
 from src.features.user_story.models import UserStory
 
 
@@ -27,7 +27,7 @@ def _mock_auth() -> None:
 @pytest.fixture
 def client() -> TestClient:
     """TestClient with LLM, repository, and auth dependencies overridden."""
-    app.dependency_overrides[LLMDep] = MockLLM
+    app.dependency_overrides[LLMFactoryDep] = MockLLM
     app.dependency_overrides[UserStoryRepositoryDep] = MockUserStoryRepository
     app.dependency_overrides[_with_authentication] = _mock_auth
 

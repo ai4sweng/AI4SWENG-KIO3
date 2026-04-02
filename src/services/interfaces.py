@@ -7,5 +7,9 @@ class ILLM(Protocol):
     async def generate(self, prompt: str) -> str: ...
 
 
+class ILLMFactory(Protocol):
+    def get(self, provider: str, model: str) -> ILLM: ...
+
+
 class IUserStoryRepository(Protocol):
     async def save(self, user_stories: list[UserStory]) -> list[UserStory]: ...

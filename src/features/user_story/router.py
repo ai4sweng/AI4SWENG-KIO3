@@ -8,7 +8,7 @@ from src.features.user_story.schemas import (
     GenerateUserStoriesOut,
 )
 
-router = APIRouter(prefix="/user-story", tags=["User Story"])
+router = APIRouter(prefix="/user-stories", tags=["User Stories"])
 UserStoryControllerDep = Annotated[UserStoryController, Depends(UserStoryController)]
 
 
