@@ -1,11 +1,8 @@
-import json
-
 from loguru import logger
 
 from src.core.dependencies import LLMFactoryDep, UserStoryRepositoryDep
-from src.features.user_story.handlers import EvaluateUserStoriesHandler
-from src.features.user_story.models import UserStory
-from src.features.user_story.prompt import GENERATE_USER_STORIES_TEMPLATE
+from src.features.user_story.handlers.evaluate_stories import EvaluateUserStoriesHandler
+from src.features.user_story.handlers.generate_stories import GenerateUserStoriesHandler
 from src.features.user_story.schemas import (
     EvaluateUserStoriesAggregateOut,
     EvaluateUserStoriesIn,
@@ -31,12 +28,8 @@ class UserStoryController:
         logger.trace("generating user stories")
 
         llm = self.llm_factory.get("openai", "gpt-5-mini")
-        prompt = GENERATE_USER_STORIES_TEMPLATE.format(text=request.text)
-        llm_response = await llm.generate(prompt)
-
-        json_list = json.loads(llm_response)
-        user_stories = [UserStory(text=us) for us in json_list]
-        user_stories = await self.user_story_repo.save(user_stories)
+        handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
+        user_stories = await handler.handle(request.text)
 
         user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]
         return GenerateUserStoriesOut(user_stories=user_stories_out)
@@ -49,9 +42,10 @@ class UserStoryController:
 
         llm = self.llm_factory.get("openai", "gpt-5-mini")
         handler = EvaluateUserStoriesHandler(llm)
-        coverage, correctness, qus = await handler.handle(
+
+        coverage, correctness, matches, qus_results, qus = await handler.handle(
             text=request.text,
-            user_stories=request.user_stories,
+            user_stories=[us.as_user_story() for us in request.user_stories],
             chunking_strategy=request.chunking_strategy,
         )
 
@@ -59,5 +53,7 @@ class UserStoryController:
             id=request.id,
             coverage=coverage,
             correctness=correctness,
+            matches=matches,
+            qus_results=qus_results,
             qus=qus,
         )
