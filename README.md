@@ -80,7 +80,7 @@ The `src/services` folder defines business capabilities and integrations shared 
 
 Note: the final wiring to the routing layer is then done in the `src/core/dependencies.py` module.
 
-## Structure: feature
+### feature
 
 The project uses a MVC-based architecture with feature slicing. This means the codebase is partitioned by domains/components rather than technical concerns (e.g., all models together vs. all controllers together). Each feature resides in its own folder under `src/features`.
 
