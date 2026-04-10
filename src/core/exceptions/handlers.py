@@ -5,7 +5,7 @@ from loguru import logger
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.core.exceptions.base import ErrorType, KioException
-from src.core.schemas import ErrorResponse
+from src.core.schemas import KioErrorResponse
 
 
 def _get_request_id(request: Request) -> str:
@@ -24,7 +24,7 @@ async def kio_exception_handler(request: Request, exc: KioException) -> JSONResp
         rid,
     )
 
-    body = ErrorResponse(
+    body = KioErrorResponse(
         code=exc.code,
         type=exc.type,
         message=exc.message,
@@ -46,7 +46,7 @@ async def validation_exception_handler(
         rid,
     )
 
-    body = ErrorResponse(
+    body = KioErrorResponse(
         code=422,
         type=ErrorType.VALIDATION_ERROR,
         message="Request validation failed.",
@@ -68,7 +68,7 @@ async def http_exception_handler(
         rid,
     )
 
-    body = ErrorResponse(
+    body = KioErrorResponse(
         code=exc.status_code,
         type=f"http.{exc.status_code}",
         message=exc.detail,
@@ -86,7 +86,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         rid,
     )
 
-    body = ErrorResponse(
+    body = KioErrorResponse(
         code=500,
         type=ErrorType.INTERNAL_ERROR,
         message="An unexpected error occurred!",

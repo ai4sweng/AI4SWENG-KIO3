@@ -1,6 +1,7 @@
 from loguru import logger
 
 from src.core.dependencies import LLMFactoryDep, UserStoryRepositoryDep
+from src.core.schemas import KioRequest, KioResponse
 from src.features.user_story.handlers.evaluate_stories import EvaluateUserStoriesHandler
 from src.features.user_story.handlers.generate_stories import GenerateUserStoriesHandler
 from src.features.user_story.schemas import (
@@ -23,37 +24,39 @@ class UserStoryController:
 
     async def post_generate_user_stories(
         self,
-        request: GenerateUserStoriesIn,
-    ) -> GenerateUserStoriesOut:
+        request: KioRequest[GenerateUserStoriesIn],
+    ) -> KioResponse[GenerateUserStoriesOut]:
         logger.trace("generating user stories")
 
         llm = self.llm_factory.get("openai", "gpt-5-mini")
         handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
-        user_stories = await handler.handle(request.text)
+        user_stories = await handler.handle(request.payload.text)
 
         user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]
-        return GenerateUserStoriesOut(user_stories=user_stories_out)
+        data = GenerateUserStoriesOut(user_stories=user_stories_out)
+        return KioResponse(data=data)
 
     async def post_evaluate_user_stories(
         self,
-        request: EvaluateUserStoriesIn,
-    ) -> EvaluateUserStoriesAggregateOut:
+        request: KioRequest[EvaluateUserStoriesIn],
+    ) -> KioResponse[EvaluateUserStoriesAggregateOut]:
         logger.trace("evaluating user stories")
 
         llm = self.llm_factory.get("openai", "gpt-5-mini")
         handler = EvaluateUserStoriesHandler(llm)
 
         coverage, correctness, matches, qus_results, qus = await handler.handle(
-            text=request.text,
-            user_stories=[us.as_user_story() for us in request.user_stories],
-            chunking_strategy=request.chunking_strategy,
+            text=request.payload.text,
+            user_stories=[us.as_user_story() for us in request.payload.user_stories],
+            chunking_strategy=request.payload.chunking_strategy,
         )
 
-        return EvaluateUserStoriesAggregateOut(
-            id=request.id,
+        data = EvaluateUserStoriesAggregateOut(
+            id=request.payload.id,
             coverage=coverage,
             correctness=correctness,
             matches=matches,
             qus_results=qus_results,
             qus=qus,
         )
+        return KioResponse(data=data)
