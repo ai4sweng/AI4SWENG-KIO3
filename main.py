@@ -1,9 +1,18 @@
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import src.features.health.router as health_route
 import src.features.user_story.router as user_story_route
 from src.core.authentication import WithAuthentication
 from src.core.config import read_config
+from src.core.exceptions.base import KioException
+from src.core.exceptions.handlers import (
+    http_exception_handler,
+    kio_exception_handler,
+    unhandled_exception_handler,
+    validation_exception_handler,
+)
 from src.core.lifespan import lifespan
 from src.core.logging import setup_logging
 from src.core.middlewares.logging import LoggingMiddleware
@@ -18,6 +27,15 @@ app = FastAPI(
 )
 
 app.add_middleware(LoggingMiddleware)
+
+app.add_exception_handler(KioException, kio_exception_handler)  # type: ignore
+app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore
+app.add_exception_handler(
+    Exception,
+    unhandled_exception_handler,
+)
+
 
 app.include_router(health_route.router)
 app.include_router(user_story_route.router, dependencies=[WithAuthentication])

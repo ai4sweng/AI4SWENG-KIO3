@@ -1,6 +1,9 @@
 from src.core.config import ConfigDep
+from src.core.exceptions.base import ValidationException
 from src.services.interfaces import ILLM, ILLMFactory
 from src.services.llms.openai import OpenAILLM
+
+_SUPPORTED_PROVIDERS = ["openai"]
 
 
 class LLMFactory(ILLMFactory):
@@ -12,5 +15,7 @@ class LLMFactory(ILLMFactory):
             case "openai":
                 return OpenAILLM(self.config.OPENAI_API_KEY, model)
             case _:
-                # TODO: wrap and handle exceptions
-                raise Exception("****")
+                raise ValidationException(
+                    message=f"Provider {provider} is unsupported!",
+                    details={"allowed": _SUPPORTED_PROVIDERS},
+                )

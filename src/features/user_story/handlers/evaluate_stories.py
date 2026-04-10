@@ -5,6 +5,7 @@ from typing import Any
 
 from loguru import logger
 
+from src.core.exceptions.base import ValidationException
 from src.features.user_story.models import UserStory
 from src.features.user_story.prompt import (
     EVALUATE_USER_STORIES_TEMPLATE,
@@ -41,8 +42,9 @@ def _chunk_text(text: str, strategy: str) -> list[str]:
     elif strategy == "paragraph":
         raw = re.split(r"\n\n+", text.strip())
     else:
-        raise ValueError(
-            f"Unknown chunking strategy: '{strategy}'. Supported: sentence, paragraph"
+        raise ValidationException(
+            message=f"Unknown chunking strategy: '{strategy}'",
+            details={"allowed": ["sentence", "paragraph"]},
         )
     return [c.strip() for c in raw if c.strip()]
 
