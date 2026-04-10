@@ -1,1 +1,101 @@
 # AI4SWENG-KIO3
+
+## Description
+
+FastAPI microservice using a MVC-based architecture with feature slicing.
+
+## Dependencies
+
+Environment:
+
+- *Docker*: used to containerize the application and backing services.
+
+Core backend stack:
+
+- *uv*: the Python package installer and resolver used for fast and reliable dependency management;
+- *Python 3.12*: the core language version;
+- *FastAPI*: the core web framework for routing, building APIs and OpenAPI generation.
+
+Database:
+
+- *PostgreSQL*: the relational database powering the microservice state;
+- *SQLAlchemy*: the Python SQL toolkit and Object Relational Mapper;
+- *Alembic*: lightweight database migrations tool for SQLAlchemy.
+
+## How to run
+
+Below are the commands to bootstrap and run the application locally.
+
+Sync dependencies:
+
+```bash
+uv sync
+```
+
+Handle environment variables:
+
+```bash
+cp .env.template .env # then edit the file accordingly
+```
+
+Start docker (in the docker folder):
+
+```bash
+docker compose up -d
+```
+
+Run database migrations (this ensures your database schema is up-to-date with your models):
+
+```bash
+uv run alembic upgrade head
+```
+
+Start the microservice (development):
+
+```bash
+uv run fastapi dev
+```
+
+## Structure
+
+### core
+
+The `src/core` folder contains the base definitions and infrastructural code for the application:
+
+- *App Lifecycle* (`lifespan.py`): handles startup and shutdown events for the FastAPI app.
+- *Exception Handling* (`exceptions/`): common errors and custom exception schemas.
+- *Logging* (`logging.py`): configured logging setup, routing application telemetry.
+- *Database* (`database.py`): database engine, session makers, and base ORM classes.
+- *Configuration* (`config.py`): environment loading, centralized Pydantic settings.
+- *Dependencies* (`dependencies.py`): core FastAPI dependency injections (wiring abstract interfaces to concrete implementations).
+- *Middlewares* (`middlewares/`) and *Authentication* (`authentication.py`).
+- *Schemas (`schemas.py`)*: base or shared Pydantic models.
+
+### services
+
+The `src/services` folder defines business capabilities and integrations shared across different features:
+
+- **Interfaces (`interfaces.py`)**: abstract base classes and protocols declaring shared services interfaces. This relies on dependency inversion to decouple domain logic from specific integrations.
+- **Concrete implementations**: contained inside relative folders (e.g., `llms/`, `repositories/`), providing specific engines or database access techniques.
+
+Note: the final wiring to the routing layer is then done in the `src/core/dependencies.py` module.
+
+## Structure: feature
+
+The project uses a MVC-based architecture with feature slicing. This means the codebase is partitioned by domains/components rather than technical concerns (e.g., all models together vs. all controllers together). Each feature resides in its own folder under `src/features`.
+
+#### Example (example feature) 
+
+Code inside: `src/features/example_feature`
+
+Standard structure:
+
+- `router.py`: the FastAPI router definition tying paths to handler logic;
+- `controller.py`: the Controller that orchestrates domain logic, requests data from services, and applies business rules. The controller also act as a Presenter;
+- `handlers/`: specialized domain actions or specific sub-routines. As handlers **must not** rely on any HTTP specific feature or schema, they could be potentially shared between different feature controllers;
+- `models.py`: data layer Models;
+- `schemas.py`: schemas validating the feature request and response payloads.
+
+Additional files are allowed where necessary.
+
+Different implementations architecture are allowed inside the single modules in order to maximize development flexibility.
