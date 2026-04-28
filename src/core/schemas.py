@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
-from typing import Any, Generic, Optional, TypeVar
+from typing import Any, Generic, Literal, Optional, TypeVar
 
 from pydantic import BaseModel, Field
 
 T = TypeVar("T")
 R = TypeVar("R")
+UseCasesType = Literal["base", "fpga"]
 
 
 # TODO: align KioRequest, KioResponse and KioErrorResponse to support the fields of the chosen communication format

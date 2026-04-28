@@ -25,15 +25,3 @@ async def post_generate_requirements(
     requirement_controller: RequirementControllerDep,
 ) -> KioResponse[GenerateRequirementsOut]:
     return await requirement_controller.post_generate_requirements(request)
-
-
-# @router.post(
-#     "/evaluate",
-#     response_model=KioResponse[EvaluateUserStoriesAggregateOut],
-#     status_code=status.HTTP_200_OK,
-# )
-# async def post_evaluate_user_stories(
-#     request: KioRequest[EvaluateUserStoriesIn],
-#     user_story_controller: UserStoryControllerDep,
-# ) -> KioResponse[EvaluateUserStoriesAggregateOut]:
-#     return await user_story_controller.post_evaluate_user_stories(request)

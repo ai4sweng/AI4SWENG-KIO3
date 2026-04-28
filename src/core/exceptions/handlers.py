@@ -31,7 +31,7 @@ async def kio_exception_handler(request: Request, exc: KioException) -> JSONResp
         details=exc.details,
         request_id=rid,
     )
-    return JSONResponse(status_code=exc.code, content=body.model_dump())
+    return JSONResponse(status_code=exc.code, content=body.model_dump(mode="json"))
 
 
 async def validation_exception_handler(
@@ -53,7 +53,7 @@ async def validation_exception_handler(
         details=dict(errors=exc.errors()),
         request_id=rid,
     )
-    return JSONResponse(status_code=422, content=body.model_dump())
+    return JSONResponse(status_code=422, content=body.model_dump(mode="json"))
 
 
 async def http_exception_handler(
@@ -74,7 +74,9 @@ async def http_exception_handler(
         message=exc.detail,
         request_id=rid,
     )
-    return JSONResponse(status_code=exc.status_code, content=body.model_dump())
+    return JSONResponse(
+        status_code=exc.status_code, content=body.model_dump(mode="json")
+    )
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -92,4 +94,4 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         message="An unexpected error occurred!",
         request_id=rid,
     )
-    return JSONResponse(status_code=500, content=body.model_dump())
+    return JSONResponse(status_code=500, content=body.model_dump(mode="json"))

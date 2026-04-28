@@ -4,10 +4,11 @@ from fastapi import Depends
 
 from src.services.interfaces import (
     ILLMFactory,
-    # IRequirementRepository,
+    IRequirementRepository,
     IUserStoryRepository,
 )
 from src.services.llm_factory import LLMFactory
+from src.services.repositories.requirement_repository import RequirementRepository
 from src.services.repositories.user_story_repository import UserStoryRepository
 
 # Services
@@ -19,7 +20,7 @@ UserStoryRepositoryDep = Annotated[
     Depends(UserStoryRepository),
 ]
 
-# RequirementRepositoryDep = Annotated[
-#     IRequirementRepository,
-#     Depends(RequirementRepository),
-# ]
+RequirementRepositoryDep = Annotated[
+    IRequirementRepository,
+    Depends(RequirementRepository),
+]
