@@ -18,7 +18,7 @@ async def kio_exception_handler(request: Request, exc: KioException) -> JSONResp
     rid = _get_request_id(request)
 
     logger.opt(exception=exc).error(
-        "KioException [%s] %s | request_id=%s",
+        "KioException [{}] {} | request_id={}",
         exc.code,
         exc.message,
         rid,
@@ -42,7 +42,7 @@ async def validation_exception_handler(
     rid = _get_request_id(request)
 
     logger.opt(exception=exc).error(
-        "ValidationException request_id=%s",
+        "ValidationException request_id={}",
         rid,
     )
 
@@ -64,7 +64,7 @@ async def http_exception_handler(
     rid = _get_request_id(request)
 
     logger.opt(exception=exc).error(
-        "HTTPException request_id=%s",
+        "HTTPException request_id={}",
         rid,
     )
 
@@ -75,7 +75,8 @@ async def http_exception_handler(
         request_id=rid,
     )
     return JSONResponse(
-        status_code=exc.status_code, content=body.model_dump(mode="json")
+        status_code=exc.status_code,
+        content=body.model_dump(mode="json"),
     )
 
 
@@ -84,7 +85,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     rid = _get_request_id(request)
 
     logger.opt(exception=exc).error(
-        "Unhandled exception | request_id=%s",
+        "Unhandled exception | request_id={}",
         rid,
     )
 
