@@ -53,7 +53,6 @@ async def validation_exception_handler(
         details=dict(errors=exc.errors()),
         request_id=rid,
     )
-
     return JSONResponse(status_code=422, content=body.model_dump(mode="json"))
 
 

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "dma.vitis_classic",
+    "text": "Perfect, I would like you to create a read-from-memory DMA in Vitis HLS inside the 'dma_example' directory. I need the DMA to read data from memory whenever a start signal is given to it and it should read n elements from memory where n is another signal you can control externally. This elements will be forwarded to an output axi_stream interface. I also want you to generate all the necesary scripts used to generate the Vitis project from a single command. Finally I want this design to be corret so I need you to also create a testbench for it and try to simulate it and also co-simulate it (should also be done using a script).",
+    "user_stories": [],
+    "notes": ""
+  },
+  {
+    "id": "vector_reduce_add",
+    "text": "I would like you to help me build a vector adder IP using HLS for a Xilinx FPGA. I want you to do it using Vitis (Unified) and using the Vivado workflow in order to export the design as an IP I can use as part of my system. The adder should receive the base address of the vector and its length, it will then reduce the vector by adding all of its elements sequencially into one number. The results should be a 64-bit integer and the type of the elements of the vector should be 32-bit integers. The resulting integer should be streamed out of the design using an AXI-Stream port. The module should be able to have a start / idle port to indicate it when to start operating. The module should also be generic enough so that it can accept data type changes or use a flexible type with arbitrary precision. I also need the project to have a build script for Vitis Unified that will allow it to create the project itself and export the IP and VHDL outputs of synthesizing and implementing the design.",
+    "user_stories": [],
+    "notes": "Not included the references to HLS developer manual"
+  },
+  {
+    "id": "vadd",
+    "text": "I want you to build me an HLS component that performs vector addition for the Xilinx ecosystem and using Vitis Unified. The module should take in 2 vectors and sum the up generating a third vector, both inputs and the output will use AXI-Stream interfaces and I would like the code to be as fast as possible, I would like to run the design at least at 200MHz. Also, it should be generic enough in terms of data type sizes and the number of elements should be another parameter you pass to the module. Finally I need it to have some start and idle ports in order for me to be able to start and stop the module and I want the design to be exported as a Vivado IP for it to be used in other projects. I want both the HLS code and a build script that creates the Vitis project and runs the whole flow, C simulation, synthesis, implementation and packaging and exports the generated RTL + IP to an output dir.",
+    "user_stories": [],
+    "notes": "Not included the references to HLS developer manual"
+  },
+  {
+    "id": "hls_template",
+    "text": "Create an generic HLS template project that I can use whenever I need to create a small HLS module for another project to simplify development time and improve developer experience. The template should be a folder that i can just clone each time I need to create a new module. I want to target the Xilinx ecosystem, so the template should be able to work with Vitis Unified and I want the template to have a few requirements. It should be completly automated, a general build script should be created. It should also be configurable in the sense that it should allow me to choose if i want to export the proejct as an IP for Vivado or if I want to add sources to the project, add tests, change what I want to execute (CSIM, SYNTH, COSIM, IMPL, PACKAGE...) or if I want any sort of report like the usage report or the synthesis report. It should also allow me to toggle different configs from the project like if i want to change how the reset behaviour works for the module, if its active high or active low, if it resets all variables, state variables only or none, if i want to enable things like the address sanitizer... The template should also be as decoupled as possible from the actual tool, in this case, I only want to worry about writing the C++ files and configuring the build script, everything else, from the creation of the project, using the tools API, building, exporting the results... should be handled by the build script itself. Do not use third party packages.",
+    "user_stories": [],
+    "notes": "Not really a software development but the creation of a template for HLS projects"
+  }
+]
