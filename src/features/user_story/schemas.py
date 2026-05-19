@@ -1,27 +1,38 @@
 from pydantic import BaseModel
 
+from src.core.schemas import LLMParameters
 from src.features.user_story.models import UserStory
 
 
-class UserStoryIn(BaseModel):
+class UserStoryBase(BaseModel):
     text: str
+    acceptance_criteria: list[str] | None = None
+
+
+class UserStoryIn(UserStoryBase):
     id: str | None = None
 
     def as_user_story(self):
-        return UserStory(id=self.id, text=self.text)
+        return UserStory(
+            id=self.id, text=self.text, acceptance_criteria=self.acceptance_criteria
+        )
 
 
-class UserStoryOut(BaseModel):
-    id: str
-    text: str
+class UserStoryOut(UserStoryBase):
+    id: int
 
     @classmethod
     def from_user_story(cls, user_story: UserStory):
-        return cls(id=str(user_story.id), text=user_story.text)
+        return cls(
+            id=user_story.id,
+            text=user_story.text,
+            acceptance_criteria=user_story.acceptance_criteria,
+        )
 
 
 class GenerateUserStoriesIn(BaseModel):
     text: str
+    llm: LLMParameters
 
 
 class GenerateUserStoriesOut(BaseModel):

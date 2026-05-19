@@ -1,16 +1,14 @@
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader
+from src.core.prompts import get_prompt_render
+from src.core.schemas import UseCasesType
 
-_prompts_dir = Path(__file__).parent
+BASE_PROMPT = "base_prompt.md"
+FPGA_PROMPT = "fpga_prompt.md"
 
-_env = Environment(loader=FileSystemLoader(str(_prompts_dir)))
+render = get_prompt_render(Path(__file__).parent)
 
-
-def build_prompt(domain: str, context: dict) -> str:
-    template_name = "base_prompt.md" if domain == "base" else f"{domain}_prompt.md"
-    template = _env.get_template(template_name)
-    return template.render(**context)
-
-
-__all__ = ["build_prompt"]
+TEMPLATES: dict[UseCasesType, str] = {
+    "base": BASE_PROMPT,
+    "fpga": FPGA_PROMPT,
+}

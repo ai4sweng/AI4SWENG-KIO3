@@ -1,10 +1,6 @@
-from __future__ import annotations
+from pydantic import BaseModel, ConfigDict
 
-from uuid import uuid4
-
-from pydantic import BaseModel, ConfigDict, Field
-
-from src.core.schemas import UseCasesType
+from src.core.schemas import LLMParameters, UseCasesType
 
 
 class RequirementOut(BaseModel):
@@ -21,8 +17,3 @@ class GenerateRequirementsIn(BaseModel):
 
 class GenerateRequirementsOut(BaseModel):
     requirements: list[RequirementOut]
-
-
-class LLMParameters(BaseModel):
-    provider: str = "openai"
-    model: str

@@ -28,11 +28,18 @@ class UserStoryController:
     ) -> KioResponse[GenerateUserStoriesOut]:
         logger.trace("generating user stories")
 
-        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        payload = request.payload
+        llm = self.llm_factory.get(payload.llm.provider, payload.llm.model)
         handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
-        user_stories = await handler.handle(request.payload.text)
+        user_stories = await handler.handle(payload.text)
 
-        user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]
+        logger.trace("generating acceptance criteria for user stories")
+        user_stories_with_ac = await handler.handle_acceptance_criteria(user_stories)
+
+        user_stories_out = [
+            UserStoryOut.from_user_story(us) for us in user_stories_with_ac
+        ]
+
         data = GenerateUserStoriesOut(user_stories=user_stories_out)
         return KioResponse(data=data)
 
