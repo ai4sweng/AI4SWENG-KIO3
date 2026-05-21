@@ -1,0 +1,140 @@
+[
+  {
+    "id": "UIAKB-AUTH-01",
+    "name": "Login Screen Pattern",
+    "type": "ui_pattern",
+    "version": "1.0",
+    "description": "Standard authentication entry point with email/password credentials. The screen presents a minimal form centred on the page, reducing cognitive load and focusing the user on the single task of authentication.",
+    "applicability": {
+      "preconditions": [
+        "The application requires user identification.",
+        "Credential-based authentication is used (not SSO-only)."
+      ],
+      "when_not_to_use": [
+        "Anonymous-only applications with no user accounts.",
+        "Applications that use OAuth/SSO exclusively."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Familiar pattern — users recognise it immediately.",
+      "Minimal distractions keep conversion rates high.",
+      "Easy to extend with 'Forgot password' and 'Register' links."
+    ],
+    "drawbacks": [
+      "Adds a mandatory screen before the user reaches the core content.",
+      "Password management friction if no 'Remember me' is provided."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Login",
+          "purpose": "auth",
+          "suggested_components": ["header", "form", "input_field", "button", "link"],
+          "notes": "Include email input, password input, submit button, and links to Register and Forgot Password."
+        },
+        {
+          "name_hint": "Register",
+          "purpose": "auth",
+          "suggested_components": ["header", "form", "input_field", "button", "link"],
+          "notes": "Include name, email, password, confirm-password fields and a submit button."
+        }
+      ],
+      "suggested_component_types": ["form", "input_field", "button", "link", "logo"],
+      "typical_flows": [
+        "Landing → Login → Dashboard",
+        "Login → Register → Login",
+        "Login → Forgot Password → Login"
+      ],
+      "ux_impacts": ["learnability", "trust", "efficiency"]
+    },
+    "evidence": [
+      {
+        "type": "standard",
+        "ref": "https://www.nngroup.com/articles/login-walls/",
+        "quote_or_summary": "Login walls reduce conversion; present login as a value exchange, not a barrier."
+      }
+    ],
+    "tags": ["auth", "login", "security", "authentication", "form"],
+    "related_akb_ids": ["UIAKB-DASH-01"],
+    "created_at": "2026-04-09T00:00:00+00:00",
+    "updated_at": "2026-04-09T00:00:00+00:00"
+  },
+  {
+    "id": "UIAKB-ECOM-01",
+    "name": "Product Catalog + Detail + Cart Flow",
+    "type": "ui_pattern",
+    "version": "1.0",
+    "description": "The canonical e-commerce browsing flow: a filterable product grid that leads to individual product detail pages, with a persistent cart that aggregates selections before checkout.",
+    "applicability": {
+      "preconditions": [
+        "The application sells or showcases a set of discrete products.",
+        "Users need to compare and select items before purchasing."
+      ],
+      "when_not_to_use": [
+        "Single-product applications.",
+        "Service-based applications with no physical or digital goods."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Well-understood mental model — reduces onboarding friction.",
+      "Separation of listing, detail, and cart concerns keeps each screen focused.",
+      "Cart as a persistent side-rail or dedicated screen supports multi-session shopping."
+    ],
+    "drawbacks": [
+      "Minimum 4 screens (listing, detail, cart, checkout) increases navigation depth.",
+      "Filtering UX can become complex as the number of attributes grows."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Product Listing",
+          "purpose": "listing",
+          "suggested_components": ["navbar", "sidebar", "card_grid", "product_card", "pagination", "search_bar"],
+          "notes": "Sidebar holds category/price filters. Grid displays product cards."
+        },
+        {
+          "name_hint": "Product Detail",
+          "purpose": "detail",
+          "suggested_components": ["navbar", "gallery", "text_block", "button", "badge"],
+          "notes": "Gallery shows product images. Button is 'Add to Cart'."
+        },
+        {
+          "name_hint": "Cart",
+          "purpose": "other",
+          "suggested_components": ["navbar", "list_view", "cart_summary", "button"],
+          "notes": "List of cart items with quantities. Summary shows total. Button leads to Checkout."
+        },
+        {
+          "name_hint": "Checkout",
+          "purpose": "checkout",
+          "suggested_components": ["navbar", "checkout_form", "order_summary", "button"],
+          "notes": "Form collects shipping and payment details. Summary confirms order."
+        }
+      ],
+      "suggested_component_types": [
+        "navbar", "sidebar", "card_grid", "product_card", "gallery",
+        "cart_summary", "checkout_form", "order_summary", "button", "pagination"
+      ],
+      "typical_flows": [
+        "Home → Product Listing → Product Detail → Cart → Checkout → Confirmation",
+        "Home → Product Detail → Cart → Checkout"
+      ],
+      "ux_impacts": ["efficiency", "discoverability", "trust"]
+    },
+    "evidence": [
+      {
+        "type": "standard",
+        "ref": "https://baymard.com/research/checkout-usability",
+        "quote_or_summary": "Checkout usability study: reducing steps and showing order summary increases conversion."
+      }
+    ],
+    "tags": ["e-commerce", "catalog", "cart", "checkout", "product", "filtering", "search"],
+    "related_akb_ids": ["UIAKB-AUTH-01"],
+    "created_at": "2026-04-09T00:00:00+00:00",
+    "updated_at": "2026-04-09T00:00:00+00:00"
+  }
+]

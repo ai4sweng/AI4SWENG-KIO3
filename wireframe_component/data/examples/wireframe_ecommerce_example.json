@@ -1,0 +1,316 @@
+{
+  "spec_id": "2.0",
+  "app_name": "E-Commerce App",
+  "description": "Wireframe for a minimal e-commerce application covering authentication, product browsing, cart, and checkout flows.",
+  "requirements": [
+    {"id": "REQ-001", "summary": "User Authentication", "type": "functional", "priority": "must"},
+    {"id": "REQ-002", "summary": "Product Catalog Browsing", "type": "functional", "priority": "must"},
+    {"id": "REQ-003", "summary": "Shopping Cart Management", "type": "functional", "priority": "must"}
+  ],
+  "canvas": {"width": 1400, "height": 900},
+  "screens": [
+    {
+      "id": "SCR-001",
+      "name": "Login",
+      "description": "Entry point for authenticated access. Users provide email and password to sign in.",
+      "route": "/login",
+      "purpose": "auth",
+      "color": "#6366f1",
+      "components": [
+        {
+          "id": "CMP-001",
+          "type": "logo",
+          "label": "App Logo",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": "Brand logo centred above the form"
+        },
+        {
+          "id": "CMP-002",
+          "type": "form",
+          "label": "Login Form",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-002-01", "type": "input_field", "label": "Email",    "flow_ref": null,      "placeholder": "Enter your email",    "notes": ""},
+            {"id": "CMP-002-02", "type": "input_field", "label": "Password", "flow_ref": null,      "placeholder": "Enter your password", "notes": ""},
+            {"id": "CMP-002-03", "type": "button",      "label": "Login",    "flow_ref": "FLOW-001","placeholder": "",                    "notes": "Submits credentials; navigates to Dashboard on success"}
+          ],
+          "notes": "Centre-aligned login form"
+        },
+        {
+          "id": "CMP-003",
+          "type": "link",
+          "label": "Forgot Password?",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": "Link to password reset flow (out of scope for this wireframe)"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "SCR-002",
+      "name": "Dashboard",
+      "description": "Post-login landing page showing a promotional hero banner and a featured product grid.",
+      "route": "/dashboard",
+      "purpose": "dashboard",
+      "color": "#0ea5e9",
+      "components": [
+        {
+          "id": "CMP-010",
+          "type": "navbar",
+          "label": "Navbar",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-010-01", "type": "logo",        "label": "Logo",      "flow_ref": null,      "placeholder": "", "notes": ""},
+            {"id": "CMP-010-02", "type": "search_bar",  "label": "Search",    "flow_ref": null,      "placeholder": "Search products...", "notes": ""},
+            {"id": "CMP-010-03", "type": "icon_button", "label": "Cart Icon", "flow_ref": "FLOW-002","placeholder": "", "notes": "Navigates to Cart"}
+          ],
+          "notes": ""
+        },
+        {
+          "id": "CMP-011",
+          "type": "hero",
+          "label": "Hero Banner",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-011-01", "type": "button", "label": "Shop Now", "flow_ref": "FLOW-003", "placeholder": "", "notes": "Primary CTA to product listing"}
+          ],
+          "notes": "Full-width promotional banner"
+        },
+        {
+          "id": "CMP-012",
+          "type": "card_grid",
+          "label": "Featured Products",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-012-01", "type": "product_card", "label": "Product Card", "flow_ref": "FLOW-004", "placeholder": "", "notes": "Clicking any card navigates to Product Detail"}
+          ],
+          "notes": "3-column grid of featured items"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "SCR-003",
+      "name": "Product Listing",
+      "description": "Filterable product catalog with category selector and price range controls. Displays paginated product cards.",
+      "route": "/products",
+      "purpose": "listing",
+      "color": "#10b981",
+      "components": [
+        {
+          "id": "CMP-020",
+          "type": "navbar",
+          "label": "Navbar",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": ""
+        },
+        {
+          "id": "CMP-021",
+          "type": "sidebar",
+          "label": "Filters",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-021-01", "type": "select",      "label": "Category Filter", "flow_ref": null, "placeholder": "All categories", "notes": ""},
+            {"id": "CMP-021-02", "type": "input_field", "label": "Price Range",     "flow_ref": null, "placeholder": "0 – 9999",       "notes": ""}
+          ],
+          "notes": "Left sidebar; filter changes update the product grid"
+        },
+        {
+          "id": "CMP-022",
+          "type": "card_grid",
+          "label": "Product Grid",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-022-01", "type": "product_card", "label": "Product Card", "flow_ref": "FLOW-005", "placeholder": "", "notes": "Navigates to Product Detail"}
+          ],
+          "notes": "Main product grid"
+        },
+        {
+          "id": "CMP-023",
+          "type": "pagination",
+          "label": "Pagination",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": ""
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "SCR-004",
+      "name": "Product Detail",
+      "description": "Single product view with image gallery, description, price badge, and add-to-cart action.",
+      "route": "/products/:id",
+      "purpose": "detail",
+      "color": "#f59e0b",
+      "components": [
+        {
+          "id": "CMP-030",
+          "type": "navbar",
+          "label": "Navbar",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": ""
+        },
+        {
+          "id": "CMP-031",
+          "type": "gallery",
+          "label": "Image Gallery",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": "Carousel of product images"
+        },
+        {
+          "id": "CMP-032",
+          "type": "text_block",
+          "label": "Product Info",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-032-01", "type": "badge",  "label": "Price Badge",  "flow_ref": null,      "placeholder": "", "notes": "Displays formatted price"},
+            {"id": "CMP-032-02", "type": "button", "label": "Add to Cart",  "flow_ref": "FLOW-006","placeholder": "", "notes": "Adds item to cart and navigates to Cart"}
+          ],
+          "notes": ""
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "SCR-005",
+      "name": "Cart",
+      "description": "Cart review screen showing all line items with quantities and an order summary before proceeding to checkout.",
+      "route": "/cart",
+      "purpose": "other",
+      "color": "#ef4444",
+      "components": [
+        {
+          "id": "CMP-040",
+          "type": "navbar",
+          "label": "Navbar",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": ""
+        },
+        {
+          "id": "CMP-041",
+          "type": "list_view",
+          "label": "Cart Items",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": "Line items with quantity controls and remove buttons"
+        },
+        {
+          "id": "CMP-042",
+          "type": "cart_summary",
+          "label": "Order Summary",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-042-01", "type": "button", "label": "Checkout", "flow_ref": "FLOW-007", "placeholder": "", "notes": "Requires cart to be non-empty"}
+          ],
+          "notes": "Displays subtotal, shipping estimate, and total"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "SCR-006",
+      "name": "Checkout",
+      "description": "Multi-step checkout form collecting shipping address and payment details, with a live order summary.",
+      "route": "/checkout",
+      "purpose": "checkout",
+      "color": "#8b5cf6",
+      "components": [
+        {
+          "id": "CMP-050",
+          "type": "navbar",
+          "label": "Navbar",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": ""
+        },
+        {
+          "id": "CMP-051",
+          "type": "checkout_form",
+          "label": "Checkout Form",
+          "flow_ref": null,
+          "widgets": [
+            {"id": "CMP-051-01", "type": "input_field", "label": "Shipping Address", "flow_ref": null, "placeholder": "Street, City, Postcode", "notes": ""},
+            {"id": "CMP-051-02", "type": "input_field", "label": "Payment Details",  "flow_ref": null, "placeholder": "Card number",            "notes": ""}
+          ],
+          "notes": ""
+        },
+        {
+          "id": "CMP-052",
+          "type": "order_summary",
+          "label": "Order Summary",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": "Read-only summary of cart items and totals"
+        },
+        {
+          "id": "CMP-053",
+          "type": "button",
+          "label": "Place Order",
+          "flow_ref": "FLOW-008",
+          "widgets": [],
+          "notes": "Disabled until form is valid"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "SCR-007",
+      "name": "Order Confirmation",
+      "description": "Terminal screen confirming the placed order with order number and estimated delivery date.",
+      "route": "/checkout/confirmation",
+      "purpose": "confirmation",
+      "color": "#10b981",
+      "components": [
+        {
+          "id": "CMP-060",
+          "type": "navbar",
+          "label": "Navbar",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": ""
+        },
+        {
+          "id": "CMP-061",
+          "type": "text_block",
+          "label": "Order Confirmed Message",
+          "flow_ref": null,
+          "widgets": [],
+          "notes": "Shows order number and estimated delivery"
+        },
+        {
+          "id": "CMP-062",
+          "type": "button",
+          "label": "Continue Shopping",
+          "flow_ref": "FLOW-009",
+          "widgets": [],
+          "notes": ""
+        }
+      ],
+      "notes": ""
+    }
+  ],
+  "flows": [
+    {"id": "FLOW-001", "from_screen": "SCR-001", "to_screen": "SCR-002", "trigger": "button_click",  "trigger_component": "CMP-002-03", "trigger_label": "Click 'Login'",             "condition": "Valid credentials", "is_primary": true},
+    {"id": "FLOW-002", "from_screen": "SCR-002", "to_screen": "SCR-005", "trigger": "icon_click",    "trigger_component": "CMP-010-03", "trigger_label": "Click Cart Icon",            "condition": "",                  "is_primary": true},
+    {"id": "FLOW-003", "from_screen": "SCR-002", "to_screen": "SCR-003", "trigger": "button_click",  "trigger_component": "CMP-011-01", "trigger_label": "Click 'Shop Now'",           "condition": "",                  "is_primary": true},
+    {"id": "FLOW-004", "from_screen": "SCR-002", "to_screen": "SCR-004", "trigger": "card_click",    "trigger_component": "CMP-012-01", "trigger_label": "Click Featured Product Card","condition": "",                  "is_primary": true},
+    {"id": "FLOW-005", "from_screen": "SCR-003", "to_screen": "SCR-004", "trigger": "card_click",    "trigger_component": "CMP-022-01", "trigger_label": "Click Product Card",         "condition": "",                  "is_primary": true},
+    {"id": "FLOW-006", "from_screen": "SCR-004", "to_screen": "SCR-005", "trigger": "button_click",  "trigger_component": "CMP-032-02", "trigger_label": "Click 'Add to Cart'",        "condition": "",                  "is_primary": true},
+    {"id": "FLOW-007", "from_screen": "SCR-005", "to_screen": "SCR-006", "trigger": "button_click",  "trigger_component": "CMP-042-01", "trigger_label": "Click 'Checkout'",           "condition": "Cart not empty",    "is_primary": true},
+    {"id": "FLOW-008", "from_screen": "SCR-006", "to_screen": "SCR-007", "trigger": "form_submit",   "trigger_component": "CMP-053",    "trigger_label": "Click 'Place Order'",        "condition": "Form valid",        "is_primary": true},
+    {"id": "FLOW-009", "from_screen": "SCR-007", "to_screen": "SCR-003", "trigger": "button_click",  "trigger_component": "CMP-062",    "trigger_label": "Click 'Continue Shopping'",  "condition": "",                  "is_primary": false}
+  ],
+  "trace_links": [
+    {"id": "WTRACE-001", "from_requirement": "REQ-001", "to_screen": "SCR-001", "relation": "satisfies", "explanation": "The Login screen implements the user authentication requirement.", "evidence": []},
+    {"id": "WTRACE-002", "from_requirement": "REQ-002", "to_screen": "SCR-003", "relation": "satisfies", "explanation": "The Product Listing screen implements product catalog browsing with filters.", "evidence": []},
+    {"id": "WTRACE-003", "from_requirement": "REQ-003", "to_screen": "SCR-005", "relation": "satisfies", "explanation": "The Cart screen implements shopping cart management.", "evidence": []},
+    {"id": "WTRACE-004", "from_requirement": "REQ-003", "to_screen": "SCR-006", "relation": "satisfies", "explanation": "The Checkout screen completes the cart-to-purchase flow.", "evidence": []}
+  ]
+}

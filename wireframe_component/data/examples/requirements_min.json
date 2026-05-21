@@ -1,0 +1,66 @@
+[
+  {
+    "id": "REQ-001",
+    "summary": "Product Catalog Browsing",
+    "description": "Users shall be able to browse a paginated list of products filtered by category and price.",
+    "type": "functional",
+    "priority": "must",
+    "actors": ["User"],
+    "scenario_steps": [
+      "1. User navigates to the product listing screen.",
+      "2. User applies category and price filters.",
+      "3. System shows matching products in a grid.",
+      "4. User clicks a product card to view its detail."
+    ],
+    "acceptance_criteria": [
+      "Product listing shows at least a product image, name, and price.",
+      "Filters update the list without a full page reload.",
+      "Clicking a product navigates to the product detail screen."
+    ],
+    "tags": ["catalog", "search", "filtering", "e-commerce"]
+  },
+  {
+    "id": "REQ-002",
+    "summary": "Shopping Cart Management",
+    "description": "Users shall be able to add products to a cart, view cart contents, and proceed to checkout.",
+    "type": "functional",
+    "priority": "must",
+    "actors": ["User"],
+    "scenario_steps": [
+      "1. User clicks 'Add to Cart' on a product detail screen.",
+      "2. User navigates to the cart screen.",
+      "3. User reviews items and clicks 'Checkout'.",
+      "4. User is redirected to the checkout screen."
+    ],
+    "acceptance_criteria": [
+      "Cart shows all added items with quantity and total price.",
+      "User can remove items from the cart.",
+      "Checkout button navigates to the checkout screen."
+    ],
+    "tags": ["cart", "checkout", "e-commerce"]
+  },
+  {
+    "id": "REQ-003",
+    "summary": "Deferred User Authentication",
+    "description": "The system shall authenticate users lazily — only when they attempt a protected action such as checkout. Unauthenticated users MUST be able to browse the catalogue and manage the cart freely; the login screen is NOT the application entry point.",
+    "type": "functional",
+    "priority": "must",
+    "actors": ["User", "Auth Service"],
+    "scenario_steps": [
+      "1. Unauthenticated user browses the product catalogue and adds items to the cart.",
+      "2. User proceeds to checkout, triggering an authentication gate.",
+      "3. System redirects the user to the login screen, preserving cart state.",
+      "4. User enters email and password and submits the form.",
+      "5. On success, system redirects the user back to the checkout screen.",
+      "6. On failure, an error message is displayed and the user remains on the login screen."
+    ],
+    "acceptance_criteria": [
+      "Unauthenticated users can browse products and manage the cart without logging in.",
+      "Attempting to checkout while unauthenticated redirects to the login screen.",
+      "On successful login the user is returned to the checkout screen automatically.",
+      "Invalid credentials display an 'Invalid credentials' error.",
+      "The login form includes email and password fields and a submit button."
+    ],
+    "tags": ["security", "auth", "login", "deferred-auth"]
+  }
+]
