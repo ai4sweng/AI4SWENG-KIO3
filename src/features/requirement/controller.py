@@ -29,7 +29,7 @@ class RequirementController:
         payload = request.payload
 
         llm = self.llm_factory.get(payload.llm.provider, payload.llm.model)
-        handler = GenerateRequirementsHandler(llm)
+        handler = GenerateRequirementsHandler(llm, self.requirement_repo)
 
         # TODO. For now, the context is hardcoded for FPGA use case
         context = (
@@ -47,10 +47,6 @@ class RequirementController:
         requirements = await handler.handle(
             payload.text, domain=payload.use_case, context=context
         )
-
-        # TODO. Should be in the handler or controller?... \
-        # ... if within the handler, the LLM inference is coupled to db logic
-        requirements = await self.requirement_repo.save(requirements)
 
         requirements_out = [RequirementOut.model_validate(req) for req in requirements]
 

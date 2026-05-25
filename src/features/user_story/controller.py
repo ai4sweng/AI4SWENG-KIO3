@@ -7,6 +7,8 @@ from src.features.user_story.handlers.generate_stories import GenerateUserStorie
 from src.features.user_story.schemas import (
     EvaluateUserStoriesAggregateOut,
     EvaluateUserStoriesIn,
+    GenerateAcceptanceCriteriaIn,
+    GenerateAcceptanceCriteriaOut,
     GenerateUserStoriesIn,
     GenerateUserStoriesOut,
     UserStoryOut,
@@ -28,19 +30,34 @@ class UserStoryController:
     ) -> KioResponse[GenerateUserStoriesOut]:
         logger.trace("generating user stories")
 
+        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
+        user_stories = await handler.handle(request.payload.text)
+
+        user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]
+        data = GenerateUserStoriesOut(user_stories=user_stories_out)
+        return KioResponse(data=data)
+
+    async def post_generate_acceptance_criteria(
+        self,
+        user_story_id: int,
+        request: KioRequest[GenerateAcceptanceCriteriaIn],
+    ) -> KioResponse[GenerateAcceptanceCriteriaOut]:
+        logger.trace(
+            "generating acceptance criteria for the user story {}".format(user_story_id)
+        )
+
         payload = request.payload
         llm = self.llm_factory.get(payload.llm.provider, payload.llm.model)
         handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
-        user_stories = await handler.handle(payload.text)
+        user_story = await handler.handle_acceptance_criteria(user_story_id)
 
-        logger.trace("generating acceptance criteria for user stories")
-        user_stories_with_ac = await handler.handle_acceptance_criteria(user_stories)
+        if user_story is None:
+            raise ValueError(f"User story {user_story_id} not found.")
 
-        user_stories_out = [
-            UserStoryOut.from_user_story(us) for us in user_stories_with_ac
-        ]
-
-        data = GenerateUserStoriesOut(user_stories=user_stories_out)
+        data = GenerateAcceptanceCriteriaOut(
+            acceptance_criteria=user_story.acceptance_criteria or []
+        )
         return KioResponse(data=data)
 
     async def post_evaluate_user_stories(

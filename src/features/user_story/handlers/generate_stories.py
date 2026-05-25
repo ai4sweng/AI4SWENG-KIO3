@@ -1,5 +1,7 @@
 import json
 
+from loguru import logger
+
 from src.features.user_story import prompts, structured_output
 from src.features.user_story.models import UserStory
 from src.features.user_story.prompt import GENERATE_USER_STORIES_TEMPLATE
@@ -23,28 +25,33 @@ class GenerateUserStoriesHandler:
 
     async def handle_acceptance_criteria(
         self,
-        user_stories: list[UserStory],
+        user_story_id: int,
         context: dict | None = None,
-    ) -> list[UserStory]:
-        user_stories_updated: list[UserStory] = []
-        for user_story in user_stories:
-            prompt = prompts.render(
-                prompts.TEMPLATES["acceptance_criteria"],
-                user_story=user_story.text,
-                **(context or {}),
-            )
+    ) -> UserStory | None:
 
-            llm_response = await self.llm.generate_structured(
-                prompt, structured_output.AcceptanceCriteria
-            )
-            data_to_update = {"acceptance_criteria": llm_response.criteria}
-            user_story_with_acceptance_criteria = await self.user_story_repo.update(
-                user_story.id, data_to_update
-            )
+        user_story = await self.user_story_repo.get(user_story_id)
+        if user_story is None:
+            logger.warning("user story {} not found", user_story_id)
+            return None
 
-            # TODO Handle error when user story is not found
-            if user_story_with_acceptance_criteria is None:
-                continue
+        prompt = prompts.render(
+            prompts.TEMPLATES["acceptance_criteria"],
+            user_story=user_story.text,
+            **(context or {}),
+        )
 
-            user_stories_updated.append(user_story_with_acceptance_criteria)
-        return user_stories_updated
+        llm_response = await self.llm.generate_structured(
+            prompt, structured_output.AcceptanceCriteria
+        )
+        data_to_update = {"acceptance_criteria": llm_response.criteria}
+        user_story_with_acceptance_criteria = await self.user_story_repo.update(
+            user_story.id, data_to_update
+        )
+        if user_story_with_acceptance_criteria is None:
+            logger.warning(
+                "user story {} vanished before acceptance criteria update",
+                user_story_id,
+            )
+            return None
+
+        return user_story_with_acceptance_criteria

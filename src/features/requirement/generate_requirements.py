@@ -1,12 +1,13 @@
 from src.core.schemas import UseCasesType
 from src.features.requirement import prompts
 from src.features.requirement.models import Requirement
-from src.services.interfaces import ILLM
+from src.services.interfaces import ILLM, IRequirementRepository
 
 
 class GenerateRequirementsHandler:
-    def __init__(self, llm: ILLM) -> None:
+    def __init__(self, llm: ILLM, requirement_repo: IRequirementRepository) -> None:
         self.llm = llm
+        self.requirement_repo = requirement_repo
 
     async def handle(
         self,
@@ -26,4 +27,4 @@ class GenerateRequirementsHandler:
             if line.strip()
         ]
 
-        return requirements
+        return await self.requirement_repo.save(requirements)

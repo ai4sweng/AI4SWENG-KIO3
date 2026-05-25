@@ -10,7 +10,6 @@ from src.features.user_story.models import UserStory
 _VALID_PAYLOAD = {
     "payload": {
         "text": "As a user, I want to log in so that I can access my account.",
-        "llm": {"provider": "openai", "model": "gpt-4o"},
     }
 }
 
@@ -26,9 +25,6 @@ def test_post_user_story_success(client: TestClient) -> None:
     story = body["data"]["user_stories"][0]
     assert story["id"] == 1
     assert _VALID_PAYLOAD["payload"]["text"] == story["text"]
-    assert story["acceptance_criteria"] == [
-        "Given valid credentials, when I log in, then I can access my account."
-    ]
 
 
 def test_post_user_story_missing_field(client: TestClient) -> None:
@@ -49,21 +45,22 @@ def test_post_user_story_unauthorized() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Acceptance criteria integration tests (A1-A6)
+# Acceptance criteria endpoint integration tests
+# POST /user-stories/{id}/acceptance-criteria  (single-story contract)
 # ---------------------------------------------------------------------------
 
+_AC_PAYLOAD = {"payload": {"llm": {"provider": "openai", "model": "gpt-4o"}}}
 
-def test_response_includes_acceptance_criteria_list(client: TestClient) -> None:
-    """A1: every story in the response has acceptance_criteria as a non-empty list of strings."""
-    response = client.post("/user-stories/", json=_VALID_PAYLOAD)
 
-    assert response.status_code == status.HTTP_201_CREATED
-    stories = response.json()["data"]["user_stories"]
-    assert len(stories) >= 1
-    for story in stories:
-        assert isinstance(story["acceptance_criteria"], list)
-        assert len(story["acceptance_criteria"]) > 0
-        assert all(isinstance(c, str) for c in story["acceptance_criteria"])
+def test_acceptance_criteria_endpoint_returns_criteria(client: TestClient) -> None:
+    """A1: the endpoint returns a non-empty list of string criteria for the story."""
+    response = client.post("/user-stories/1/acceptance-criteria", json=_AC_PAYLOAD)
+
+    assert response.status_code == status.HTTP_200_OK
+    criteria = response.json()["data"]["acceptance_criteria"]
+    assert isinstance(criteria, list)
+    assert len(criteria) > 0
+    assert all(isinstance(c, str) for c in criteria)
 
 
 def test_acceptance_criteria_match_llm_structured_output(
@@ -78,7 +75,7 @@ def test_acceptance_criteria_match_llm_structured_output(
 
     class CustomLLM:
         async def generate(self, prompt: str) -> str:
-            return '["As a user, I want to log in so that I can access my account."]'
+            raise AssertionError("generate() is not used by the AC endpoint")
 
         async def generate_structured[T: BaseModel](
             self, prompt: str, response_format: type[T]
@@ -89,117 +86,20 @@ def test_acceptance_criteria_match_llm_structured_output(
             )
 
     client = make_client(llm=CustomLLM())
-    response = client.post("/user-stories/", json=_VALID_PAYLOAD)
+    response = client.post("/user-stories/1/acceptance-criteria", json=_AC_PAYLOAD)
 
-    assert response.status_code == status.HTTP_201_CREATED
-    stories = response.json()["data"]["user_stories"]
-    assert stories[0]["acceptance_criteria"] == expected_criteria
-
-
-def test_multiple_user_stories_each_get_their_own_criteria(
-    make_client: Callable[..., TestClient],
-) -> None:
-    """A3: with N stories, generate_structured is invoked N times and each story keeps its own criteria."""
-    stories_texts = [
-        "As a user, I want feature A.",
-        "As a user, I want feature B.",
-        "As a user, I want feature C.",
-    ]
-
-    class MultiStoryLLM:
-        def __init__(self) -> None:
-            self.structured_calls = 0
-
-        async def generate(self, prompt: str) -> str:
-            import json as _json
-
-            return _json.dumps(stories_texts)
-
-        async def generate_structured[T: BaseModel](
-            self, prompt: str, response_format: type[T]
-        ) -> T:
-            self.structured_calls += 1
-            return response_format(
-                user_story=f"story-{self.structured_calls}",
-                criteria=[f"criterion-for-{self.structured_calls}"],
-            )
-
-    class MultiStoryRepo:
-        async def save(self, user_stories: list[UserStory]) -> list[UserStory]:
-            return [
-                UserStory(id=idx + 1, text=us.text)
-                for idx, us in enumerate(user_stories)
-            ]
-
-        async def update(self, user_story_id: int, data: dict) -> UserStory | None:
-            return UserStory(
-                id=user_story_id,
-                text=stories_texts[user_story_id - 1],
-                acceptance_criteria=data["acceptance_criteria"],
-            )
-
-    llm = MultiStoryLLM()
-    client = make_client(llm=llm, repo=MultiStoryRepo())
-
-    response = client.post("/user-stories/", json=_VALID_PAYLOAD)
-
-    assert response.status_code == status.HTTP_201_CREATED
-    stories = response.json()["data"]["user_stories"]
-    assert len(stories) == 3
-    assert llm.structured_calls == 3
-    assert stories[0]["acceptance_criteria"] == ["criterion-for-1"]
-    assert stories[1]["acceptance_criteria"] == ["criterion-for-2"]
-    assert stories[2]["acceptance_criteria"] == ["criterion-for-3"]
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["data"]["acceptance_criteria"] == expected_criteria
 
 
-def test_user_story_skipped_when_repository_update_returns_none(
-    make_client: Callable[..., TestClient],
-) -> None:
-    """A4: documents the current TODO behaviour — stories whose update() returns None are dropped."""
-
-    class TwoStoryLLM:
-        async def generate(self, prompt: str) -> str:
-            return '["Story one.", "Story two."]'
-
-        async def generate_structured[T: BaseModel](
-            self, prompt: str, response_format: type[T]
-        ) -> T:
-            return response_format(user_story="x", criteria=["c"])
-
-    class PartialUpdateRepo:
-        async def save(self, user_stories: list[UserStory]) -> list[UserStory]:
-            return [
-                UserStory(id=idx + 1, text=us.text)
-                for idx, us in enumerate(user_stories)
-            ]
-
-        async def update(self, user_story_id: int, data: dict) -> UserStory | None:
-            if user_story_id == 2:
-                return None
-            return UserStory(
-                id=user_story_id,
-                text="Story one.",
-                acceptance_criteria=data["acceptance_criteria"],
-            )
-
-    client = make_client(llm=TwoStoryLLM(), repo=PartialUpdateRepo())
-
-    response = client.post("/user-stories/", json=_VALID_PAYLOAD)
-
-    assert response.status_code == status.HTTP_201_CREATED
-    stories = response.json()["data"]["user_stories"]
-    assert len(stories) == 1
-    assert stories[0]["id"] == 1
-
-
-def test_empty_criteria_list_is_returned_as_empty_array(
+def test_acceptance_criteria_empty_list_is_returned_as_empty_array(
     make_client: Callable[..., TestClient],
 ) -> None:
     """A5: when the LLM returns criteria=[], the response carries [], not null."""
 
     class EmptyCriteriaLLM:
         async def generate(self, prompt: str) -> str:
-            return '["As a user, I want to log in so that I can access my account."]'
+            raise AssertionError("generate() is not used by the AC endpoint")
 
         async def generate_structured[T: BaseModel](
             self, prompt: str, response_format: type[T]
@@ -210,11 +110,10 @@ def test_empty_criteria_list_is_returned_as_empty_array(
             )
 
     client = make_client(llm=EmptyCriteriaLLM())
-    response = client.post("/user-stories/", json=_VALID_PAYLOAD)
+    response = client.post("/user-stories/1/acceptance-criteria", json=_AC_PAYLOAD)
 
-    assert response.status_code == status.HTTP_201_CREATED
-    stories = response.json()["data"]["user_stories"]
-    assert stories[0]["acceptance_criteria"] == []
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["data"]["acceptance_criteria"] == []
 
 
 def test_no_acceptance_criteria_calls_when_no_user_stories(
@@ -241,6 +140,9 @@ def test_no_acceptance_criteria_calls_when_no_user_stories(
 
         async def save(self, user_stories: list[UserStory]) -> list[UserStory]:
             return []
+
+        async def get(self, user_story_id: int) -> UserStory | None:
+            return UserStory(id=user_story_id, text="x")
 
         async def update(self, user_story_id: int, data: dict) -> UserStory | None:
             self.update_calls += 1

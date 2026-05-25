@@ -6,16 +6,13 @@ from src.features.user_story.models import UserStory
 
 class UserStoryBase(BaseModel):
     text: str
-    acceptance_criteria: list[str] | None = None
 
 
 class UserStoryIn(UserStoryBase):
     id: str | None = None
 
     def as_user_story(self):
-        return UserStory(
-            id=self.id, text=self.text, acceptance_criteria=self.acceptance_criteria
-        )
+        return UserStory(id=self.id, text=self.text)
 
 
 class UserStoryOut(UserStoryBase):
@@ -26,17 +23,23 @@ class UserStoryOut(UserStoryBase):
         return cls(
             id=user_story.id,
             text=user_story.text,
-            acceptance_criteria=user_story.acceptance_criteria,
         )
 
 
 class GenerateUserStoriesIn(BaseModel):
     text: str
-    llm: LLMParameters
 
 
 class GenerateUserStoriesOut(BaseModel):
     user_stories: list[UserStoryOut]
+
+
+class GenerateAcceptanceCriteriaIn(BaseModel):
+    llm: LLMParameters
+
+
+class GenerateAcceptanceCriteriaOut(BaseModel):
+    acceptance_criteria: list[str]
 
 
 class EvaluateUserStoriesIn(BaseModel):

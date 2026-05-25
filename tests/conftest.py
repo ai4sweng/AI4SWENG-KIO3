@@ -44,6 +44,12 @@ class MockUserStoryRepository:
             UserStory(id=idx + 1, text=us.text) for idx, us in enumerate(user_stories)
         ]
 
+    async def get(self, user_story_id: int) -> UserStory | None:
+        return UserStory(
+            id=user_story_id,
+            text="As a user, I want to log in so that I can access my account.",
+        )
+
     async def update(self, user_story_id: int, data: dict) -> UserStory | None:
         return UserStory(
             id=user_story_id,
