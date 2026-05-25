@@ -70,6 +70,7 @@ The `src/core` folder contains the base definitions and infrastructural code for
 - *Dependencies* (`dependencies.py`): core FastAPI dependency injections (wiring abstract interfaces to concrete implementations).
 - *Middlewares* (`middlewares/`) and *Authentication* (`authentication.py`).
 - *Schemas (`schemas.py`)*: base or shared Pydantic models.
+- *Prompts* (`prompts.py`): Jinja2 renderer factory shared by feature prompt packages.
 
 ### services
 
@@ -94,7 +95,9 @@ Standard structure:
 - `controller.py`: the Controller that orchestrates domain logic, requests data from services, and applies business rules. The controller also act as a Presenter;
 - `handlers/`: specialized domain actions or specific sub-routines. As handlers **must not** rely on any HTTP specific feature or schema, they could be potentially shared between different feature controllers;
 - `models.py`: data layer Models;
-- `schemas.py`: schemas validating the feature request and response payloads.
+- `schemas.py`: schemas validating the feature request and response payloads;
+- `prompts/`: Jinja2 templates rendered into LLM prompts via the shared renderer in `src/core/prompts.py`; reusable fragments live under `prompts/blocks/` and are pulled in with `{% include %}`;
+- `structured_output.py`: Pydantic schemas guiding LLM structured-output generation.
 
 Additional files are allowed where necessary.
 

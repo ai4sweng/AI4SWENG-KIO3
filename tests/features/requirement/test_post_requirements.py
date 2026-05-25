@@ -94,7 +94,7 @@ def test_post_requirements_missing_text_returns_422(client: TestClient) -> None:
 
     response = client.post("/requirements/", json=payload)
 
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
 def test_post_requirements_missing_llm_returns_422(client: TestClient) -> None:
@@ -107,14 +107,14 @@ def test_post_requirements_missing_llm_returns_422(client: TestClient) -> None:
 
     response = client.post("/requirements/", json=payload)
 
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
 def test_post_requirements_empty_body_returns_422(client: TestClient) -> None:
     """POST /requirements/ with an empty body returns 422."""
     response = client.post("/requirements/", json={})
 
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
 def test_post_requirements_invalid_use_case_returns_422(client: TestClient) -> None:
@@ -129,7 +129,7 @@ def test_post_requirements_invalid_use_case_returns_422(client: TestClient) -> N
 
     response = client.post("/requirements/", json=payload)
 
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
 def test_post_requirements_unauthorized_returns_401() -> None:

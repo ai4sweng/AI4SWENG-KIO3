@@ -1,5 +1,5 @@
 from loguru import logger
-from sqlalchemy import insert
+from sqlalchemy import insert, select, update
 
 from src.core.database import AsyncSessionDep
 from src.features.user_story.models import UserStory
@@ -22,3 +22,21 @@ class UserStoryRepository(IUserStoryRepository):
         await self.session.flush()
 
         return list(result.scalars().all())
+
+    async def update(self, user_story_id: int, data: dict) -> UserStory | None:
+        logger.debug("updating user story {}", user_story_id)
+        query = (
+            update(UserStory)
+            .where(UserStory.id == user_story_id)
+            .values(**data)
+            .returning(UserStory)
+        )
+        result = await self.session.execute(query)
+        await self.session.flush()
+        return result.scalars().first()
+
+    async def get(self, user_story_id: int) -> UserStory | None:
+        logger.debug("fetching user story {}", user_story_id)
+        query = select(UserStory).where(UserStory.id == user_story_id)
+        result = await self.session.execute(query)
+        return result.scalars().first()

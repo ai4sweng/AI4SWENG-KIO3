@@ -1,12 +1,13 @@
 from src.core.schemas import UseCasesType
+from src.features.requirement import prompts
 from src.features.requirement.models import Requirement
-from src.features.requirement.prompts import build_prompt
-from src.services.interfaces import ILLM
+from src.services.interfaces import ILLM, IRequirementRepository
 
 
 class GenerateRequirementsHandler:
-    def __init__(self, llm: ILLM) -> None:
+    def __init__(self, llm: ILLM, requirement_repo: IRequirementRepository) -> None:
         self.llm = llm
+        self.requirement_repo = requirement_repo
 
     async def handle(
         self,
@@ -15,10 +16,9 @@ class GenerateRequirementsHandler:
         domain: UseCasesType,
         context: dict | None = None,
     ) -> list[Requirement]:
-        prompt_context = {"text": text, **(context or {})}
         # TODO. There should be previous verification that checks... \
         # ... the context is valid for the prompt use case
-        prompt = build_prompt(domain, prompt_context)
+        prompt = prompts.render(prompts.TEMPLATES[domain], text=text, **(context or {}))
         llm_response = await self.llm.generate(prompt)
 
         requirements = [
@@ -27,4 +27,4 @@ class GenerateRequirementsHandler:
             if line.strip()
         ]
 
-        return requirements
+        return await self.requirement_repo.save(requirements)

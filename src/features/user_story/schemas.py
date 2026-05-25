@@ -1,23 +1,29 @@
 from pydantic import BaseModel
 
+from src.core.schemas import LLMParameters
 from src.features.user_story.models import UserStory
 
 
-class UserStoryIn(BaseModel):
+class UserStoryBase(BaseModel):
     text: str
+
+
+class UserStoryIn(UserStoryBase):
     id: str | None = None
 
     def as_user_story(self):
         return UserStory(id=self.id, text=self.text)
 
 
-class UserStoryOut(BaseModel):
-    id: str
-    text: str
+class UserStoryOut(UserStoryBase):
+    id: int
 
     @classmethod
     def from_user_story(cls, user_story: UserStory):
-        return cls(id=str(user_story.id), text=user_story.text)
+        return cls(
+            id=user_story.id,
+            text=user_story.text,
+        )
 
 
 class GenerateUserStoriesIn(BaseModel):
@@ -26,6 +32,14 @@ class GenerateUserStoriesIn(BaseModel):
 
 class GenerateUserStoriesOut(BaseModel):
     user_stories: list[UserStoryOut]
+
+
+class GenerateAcceptanceCriteriaIn(BaseModel):
+    llm: LLMParameters
+
+
+class GenerateAcceptanceCriteriaOut(BaseModel):
+    acceptance_criteria: list[str]
 
 
 class EvaluateUserStoriesIn(BaseModel):

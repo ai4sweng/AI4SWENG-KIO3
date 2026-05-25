@@ -8,6 +8,11 @@ R = TypeVar("R")
 UseCasesType = Literal["base", "fpga"]
 
 
+class LLMParameters(BaseModel):
+    provider: str = "openai"
+    model: str
+
+
 # TODO: align KioRequest, KioResponse and KioErrorResponse to support the fields of the chosen communication format
 # TODO: exceptions and exceptions' schemas might be aligned accordingly
 class KioRequest(BaseModel, Generic[T]):
