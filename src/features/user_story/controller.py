@@ -76,7 +76,6 @@ class UserStoryController:
         )
 
         data = EvaluateUserStoriesAggregateOut(
-            id=request.payload.id,
             coverage=coverage,
             correctness=correctness,
             matches=matches,

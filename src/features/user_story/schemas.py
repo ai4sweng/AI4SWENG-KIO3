@@ -43,14 +43,12 @@ class GenerateAcceptanceCriteriaOut(BaseModel):
 
 
 class EvaluateUserStoriesIn(BaseModel):
-    id: str
     user_stories: list[UserStoryIn]
     text: str
     chunking_strategy: str
 
 
 class EvaluateUserStoriesAggregateOut(BaseModel):
-    id: str
     coverage: float
     correctness: float
     matches: dict[str, list[str]]

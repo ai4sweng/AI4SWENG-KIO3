@@ -19,6 +19,8 @@ As a {{user}}, I want to {{capability}} in order to {{goal}}
 2. Each user story must follow the template;
 3. Return the user stories as a JSON list of strings only, no additional comments, no quotation marks.
 
+If the text is too short or very concise, use your internal knowledge to expand the functionalities and try to make the user stories as complete as possible for a suitable application.
+
 
 # Task
 Given the following text:
