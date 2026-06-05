@@ -10,7 +10,11 @@ from src.features.user_story.schemas import (
 
 @kiotool(
     name="generate_user_stories",
-    description="Generate user stories starting from natural language text.",
+    description="""Generate user stories starting from natural language text.
+
+    # Important
+    User stories counts as software requirements. When asked for generating software requirements, also include user stories as a first step.
+    """,
 )
 async def generate_user_stories(
     deps: ToolDependencies,

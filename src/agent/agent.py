@@ -101,7 +101,5 @@ def get_plan_agent() -> Agent[None, Any]:
         "step-by-step plan as a list of tool calls using ONLY the available tools listed below."
         "If you cannot find useful tools for solving the user task, return the `unknown_tool` only."
         ""
-        "Important: user stories counts as software requirements, independent from functional and non-functional requirements."
-        ""
         f"{'\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY])}",
     )
