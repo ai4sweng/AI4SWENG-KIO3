@@ -1,9 +1,11 @@
-from typing import Protocol
+from typing import Protocol, Type, TypeVar
 
 from pydantic import BaseModel
 
 from src.features.requirement.models import Requirement
 from src.features.user_story.models import UserStory
+
+T = TypeVar("T")
 
 
 class ILLM(Protocol):
@@ -15,6 +17,12 @@ class ILLM(Protocol):
 
 class ILLMFactory(Protocol):
     def get(self, provider: str, model: str) -> ILLM: ...
+
+
+class ISession(Protocol):
+    def init_session(self) -> str: ...
+    def store_value(self, session_id: str, key: str, value: object) -> None: ...
+    def get_value(self, session_id: str, key: str, t: Type[T]) -> T: ...
 
 
 class IUserStoryRepository(Protocol):
