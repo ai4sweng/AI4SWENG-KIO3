@@ -11,7 +11,6 @@ from src.features.user_story.schemas import (
     GenerateAcceptanceCriteriaOut,
     GenerateUserStoriesIn,
     GenerateUserStoriesOut,
-    UserStoryOut,
 )
 
 
@@ -34,8 +33,7 @@ class UserStoryController:
         handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
         user_stories = await handler.handle(request.payload.text)
 
-        user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]
-        data = GenerateUserStoriesOut(user_stories=user_stories_out)
+        data = GenerateUserStoriesOut.from_user_stories(user_stories)
         return KioResponse(data=data)
 
     async def post_generate_acceptance_criteria(

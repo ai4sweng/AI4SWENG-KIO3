@@ -1,0 +1,57 @@
+from src.agent import ToolDependencies, kiotool
+from src.features.user_story.handlers.evaluate_stories import EvaluateUserStoriesHandler
+from src.features.user_story.handlers.generate_stories import GenerateUserStoriesHandler
+from src.features.user_story.models import UserStory
+from src.features.user_story.schemas import (
+    EvaluateUserStoriesAggregateOut,
+    GenerateUserStoriesOut,
+)
+
+
+@kiotool(
+    name="generate_user_stories",
+    description="Generate user stories starting from natural language text.",
+)
+async def generate_user_stories(
+    deps: ToolDependencies,
+    session_id: str,
+) -> GenerateUserStoriesOut:
+    llm = deps.llm_factory.get("openai", "gpt-5-mini")
+    handler = GenerateUserStoriesHandler(llm, deps.user_story_repo)
+
+    text = deps.session.get_value(session_id, "text", str)
+    user_stories = await handler.handle(text)
+    deps.session.store_value(session_id, "user_stories", user_stories)
+
+    return GenerateUserStoriesOut.from_user_stories(user_stories)
+
+
+@kiotool(
+    name="evaluate_user_stories",
+    description="Evaluate the quality, completeness and correctness of a given set of user stories.",
+)
+async def evaluate_user_stories(
+    deps: ToolDependencies,
+    session_id: str,
+) -> EvaluateUserStoriesAggregateOut:
+    llm = deps.llm_factory.get("openai", "gpt-5-mini")
+    handler = EvaluateUserStoriesHandler(llm)
+
+    text = deps.session.get_value(session_id, "text", str)
+    # This can be inferred using different strategies (text lenght, heuristics, LLM, ecc...)
+    chunking_strategy = "paragraph"
+    user_stories = deps.session.get_value(session_id, "user_stories", list[UserStory])
+
+    coverage, correctness, matches, qus_results, qus = await handler.handle(
+        text=text,
+        user_stories=user_stories,
+        chunking_strategy=chunking_strategy,
+    )
+
+    return EvaluateUserStoriesAggregateOut(
+        coverage=coverage,
+        correctness=correctness,
+        matches=matches,
+        qus_results=qus_results,
+        qus=qus,
+    )

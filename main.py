@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+import src.agent.router as agent_route
 import src.features.health.router as health_route
 import src.features.requirement.router as requirement_route
 import src.features.user_story.router as user_story_route
@@ -39,5 +40,6 @@ app.add_exception_handler(
 
 
 app.include_router(health_route.router)
+app.include_router(agent_route.router)
 app.include_router(user_story_route.router, dependencies=[WithAuthentication])
 app.include_router(requirement_route.router, dependencies=[WithAuthentication])

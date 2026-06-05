@@ -33,6 +33,12 @@ class GenerateUserStoriesIn(BaseModel):
 class GenerateUserStoriesOut(BaseModel):
     user_stories: list[UserStoryOut]
 
+    @classmethod
+    def from_user_stories(cls, user_stories: list[UserStory]):
+        return cls(
+            user_stories=[UserStoryOut.from_user_story(us) for us in user_stories]
+        )
+
 
 class GenerateAcceptanceCriteriaIn(BaseModel):
     llm: LLMParameters
