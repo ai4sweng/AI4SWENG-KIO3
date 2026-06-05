@@ -1,3 +1,5 @@
+import traceback
+
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -93,6 +95,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         code=500,
         type=ErrorType.INTERNAL_ERROR,
         message="An unexpected error occurred!",
+        details={"stacktrace": traceback.format_exception(exc)},
         request_id=rid,
     )
     return JSONResponse(status_code=500, content=body.model_dump(mode="json"))

@@ -16,6 +16,7 @@ class ErrorType(StrEnum):
     RULE_VIOLATION = "business.rule_violation"
     # Internal
     INTERNAL_ERROR = "internal.server_error"
+    SERVICE_UNAVAILABLE = "internal.service_unavailable"
 
 
 @dataclass
@@ -68,3 +69,10 @@ class BusinessRuleException(KioException):
     code: int = 500
     type: ErrorType = ErrorType.RULE_VIOLATION
     message: str = "Generic rule violation!"
+
+
+@dataclass
+class ServiceUnavailableException(KioException):
+    code: int = 503
+    type: ErrorType = ErrorType.SERVICE_UNAVAILABLE
+    message: str = "Service unavailable!"
