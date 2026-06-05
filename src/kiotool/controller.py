@@ -1,12 +1,12 @@
 from loguru import logger
 
-from src.agent.agent import (
+from src.kiotool.agent import (
     _TOOL_REGISTRY,
     TOOL_MAP,
     ToolDependencies,
     get_plan_agent,
 )
-from src.agent.schemas import AgentExecutionIn, AgentExecutionOut
+from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
 from src.core.dependencies import LLMFactoryDep, SessionDep, UserStoryRepositoryDep
 from src.core.schemas import KioRequest, KioResponse
 

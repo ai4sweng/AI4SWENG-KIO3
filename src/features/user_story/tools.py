@@ -1,4 +1,4 @@
-from src.agent import ToolDependencies, kiotool
+from src.kiotool import ToolDependencies, kiotool
 from src.features.user_story.handlers.evaluate_stories import EvaluateUserStoriesHandler
 from src.features.user_story.handlers.generate_stories import GenerateUserStoriesHandler
 from src.features.user_story.models import UserStory

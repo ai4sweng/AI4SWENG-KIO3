@@ -2,8 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from src.agent.controller import AgentController
-from src.agent.schemas import AgentExecutionIn, AgentExecutionOut
+from src.kiotool.controller import AgentController
+from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
 from src.core.schemas import KioRequest, KioResponse
 
 router = APIRouter(prefix="/agent", tags=["Agent planning and execution"])
