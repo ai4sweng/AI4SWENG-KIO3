@@ -1,29 +1,83 @@
 from loguru import logger
 
-from src.core.dependencies import LLMDep, UserStoryRepositoryDep
-from src.features.user_story.models import UserStory
+from src.core.dependencies import LLMFactoryDep, UserStoryRepositoryDep
+from src.core.schemas import KioRequest, KioResponse
+from src.features.user_story.handlers.evaluate_stories import EvaluateUserStoriesHandler
+from src.features.user_story.handlers.generate_stories import GenerateUserStoriesHandler
 from src.features.user_story.schemas import (
+    EvaluateUserStoriesAggregateOut,
+    EvaluateUserStoriesIn,
+    GenerateAcceptanceCriteriaIn,
+    GenerateAcceptanceCriteriaOut,
     GenerateUserStoriesIn,
     GenerateUserStoriesOut,
-    UserStoryOut,
 )
 
 
 class UserStoryController:
-    def __init__(self, llm: LLMDep, user_story_repo: UserStoryRepositoryDep) -> None:
-        self.llm = llm
+    def __init__(
+        self,
+        llm_factory: LLMFactoryDep,
+        user_story_repo: UserStoryRepositoryDep,
+    ) -> None:
+        self.llm_factory = llm_factory
         self.user_story_repo = user_story_repo
 
     async def post_generate_user_stories(
         self,
-        request: GenerateUserStoriesIn,
-    ) -> GenerateUserStoriesOut:
-        logger.debug("generating a mock user story")
+        request: KioRequest[GenerateUserStoriesIn],
+    ) -> KioResponse[GenerateUserStoriesOut]:
+        logger.trace("generating user stories")
 
-        prompt = request.text
-        llm_response = await self.llm.generate(prompt)
-        user_stories = [UserStory(id=None, text=llm_response)]
-        user_stories = await self.user_story_repo.save(user_stories)
+        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
+        user_stories = await handler.handle(request.payload.text)
 
-        user_stories_out = [UserStoryOut.from_user_story(us) for us in user_stories]
-        return GenerateUserStoriesOut(user_stories=user_stories_out)
+        data = GenerateUserStoriesOut.from_user_stories(user_stories)
+        return KioResponse(data=data)
+
+    async def post_generate_acceptance_criteria(
+        self,
+        user_story_id: int,
+        request: KioRequest[GenerateAcceptanceCriteriaIn],
+    ) -> KioResponse[GenerateAcceptanceCriteriaOut]:
+        logger.trace(
+            "generating acceptance criteria for the user story {}".format(user_story_id)
+        )
+
+        payload = request.payload
+        llm = self.llm_factory.get(payload.llm.provider, payload.llm.model)
+        handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
+        user_story = await handler.handle_acceptance_criteria(user_story_id)
+
+        if user_story is None:
+            raise ValueError(f"User story {user_story_id} not found.")
+
+        data = GenerateAcceptanceCriteriaOut(
+            acceptance_criteria=user_story.acceptance_criteria or []
+        )
+        return KioResponse(data=data)
+
+    async def post_evaluate_user_stories(
+        self,
+        request: KioRequest[EvaluateUserStoriesIn],
+    ) -> KioResponse[EvaluateUserStoriesAggregateOut]:
+        logger.trace("evaluating user stories")
+
+        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        handler = EvaluateUserStoriesHandler(llm)
+
+        coverage, correctness, matches, qus_results, qus = await handler.handle(
+            text=request.payload.text,
+            user_stories=[us.as_user_story() for us in request.payload.user_stories],
+            chunking_strategy=request.payload.chunking_strategy,
+        )
+
+        data = EvaluateUserStoriesAggregateOut(
+            coverage=coverage,
+            correctness=correctness,
+            matches=matches,
+            qus_results=qus_results,
+            qus=qus,
+        )
+        return KioResponse(data=data)

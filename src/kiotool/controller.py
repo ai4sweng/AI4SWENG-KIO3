@@ -1,0 +1,77 @@
+from loguru import logger
+
+from src.kiotool.agent import (
+    _TOOL_REGISTRY,
+    TOOL_MAP,
+    ToolDependencies,
+    get_plan_agent,
+)
+from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
+from src.core.dependencies import LLMFactoryDep, SessionDep, UserStoryRepositoryDep
+from src.core.schemas import KioRequest, KioResponse
+
+
+class AgentController:
+    def __init__(
+        self,
+        session: SessionDep,
+        llm_factory: LLMFactoryDep,
+        user_story_repo: UserStoryRepositoryDep,
+    ) -> None:
+        self.session = session
+        self.llm_factory = llm_factory
+        self.user_story_repo = user_story_repo
+
+    async def post_execute(
+        self,
+        request: KioRequest[AgentExecutionIn],
+    ) -> KioResponse[AgentExecutionOut]:
+        # initialize deps, session and unpack input payload
+        deps = ToolDependencies(self.session, self.llm_factory, self.user_story_repo)
+        session_id = self.session.init_session()
+        self._unpack_into_session(request, session_id)
+
+        # plan
+        prompt = request.payload.prompt
+        result = await get_plan_agent().run(prompt)
+        plan = result.output
+        logger.debug(f"agent plan: {plan}")
+
+        # execute
+        execution_result = AgentExecutionOut()
+
+        for tool_name in plan:
+            tool = TOOL_MAP[tool_name]  # type: ignore
+            tool_result = await tool.fn(deps, session_id)
+
+            match tool_name:
+                case "generate_user_stories":
+                    execution_result.user_stories = tool_result
+                case "evaluate_user_stories":
+                    execution_result.evaluation = tool_result
+                case _:
+                    pass
+
+        return KioResponse(data=execution_result)
+
+    async def post_plan(self, request: KioRequest[AgentExecutionIn]) -> list[str]:
+        agent = get_plan_agent()  # ensures all feature tools are discovered
+        logger.info('\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY]))
+        prompt = request.payload.prompt
+        result = await agent.run(prompt)
+        return result.output  # type: ignore
+
+    def _unpack_into_session(
+        self,
+        request: KioRequest[AgentExecutionIn],
+        session_id: str,
+    ) -> None:
+        if request.payload.text is not None:
+            self.session.store_value(session_id, "text", request.payload.text)
+
+        if request.payload.user_stories is not None:
+            self.session.store_value(
+                session_id,
+                "user_stories",
+                [us.as_user_story() for us in request.payload.user_stories],
+            )

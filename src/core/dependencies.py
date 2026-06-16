@@ -2,19 +2,29 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from src.core.config import Config, read_config
-from src.services.interfaces import ILLM, IUserStoryRepository
-from src.services.llm import LLM
+from src.services.interfaces import (
+    ILLMFactory,
+    IRequirementRepository,
+    ISession,
+    IUserStoryRepository,
+)
+from src.services.llm_factory import LLMFactory
+from src.services.repositories.requirement_repository import RequirementRepository
 from src.services.repositories.user_story_repository import UserStoryRepository
-
-# Configuration
-ConfigDep = Annotated[Config, read_config]
+from src.services.session.in_memory_session import InMemorySession
 
 # Services
-LLMDep = Annotated[ILLM, Depends(LLM)]
+LLMFactoryDep = Annotated[ILLMFactory, Depends(LLMFactory)]
+
+SessionDep = Annotated[ISession, Depends(InMemorySession)]
 
 # Repositories
 UserStoryRepositoryDep = Annotated[
     IUserStoryRepository,
     Depends(UserStoryRepository),
+]
+
+RequirementRepositoryDep = Annotated[
+    IRequirementRepository,
+    Depends(RequirementRepository),
 ]
