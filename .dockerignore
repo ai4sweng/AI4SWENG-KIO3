@@ -1,0 +1,16 @@
+.git
+.gitignore
+.venv
+venv/
+**/__pycache__
+*.pyc
+.env
+.envrc
+.python-version
+docker/postgres_data
+notebooks
+tests
+docs
+*.md
+.ruff_cache
+.pytest_cache

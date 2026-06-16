@@ -1,5 +1,23 @@
 name: kio3
 
+# Shared image build for the app (server + migrate run the same code/deps). It is simply expanded for both migrate and server. when used as <<: *app-build. They have the same image, we give the same image: tag, so that it is built only once and re-used.
+x-app-build: &app-build
+  image: kio3-server:latest
+  build:
+    context: ..
+    dockerfile: Dockerfile
+
+# Database coordinates are defined by the postgres-db service below, so they live
+# here rather than in .env. The host is the compose service name and the port is
+# Postgres' internal port (not the 35431 host mapping). These mirror the
+# postgres-db environment block.
+x-db-env: &db-env
+  DATABASE_ADDRESS: postgres-db
+  DATABASE_PORT: 5432
+  DATABASE_USER: postgres
+  DATABASE_PASSWORD: postgres
+  DATABASE_NAME: kio3
+
 services:
   postgres-db:
     image: postgres:18
@@ -13,4 +31,40 @@ services:
     volumes:
       - ./postgres_data:/var/lib/postgresql/
     ports:
-      - "35431:5432"
+      - "35431:5432" #Needed if we want to be able to directly acess postgres db from our localhost
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kio3"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # One-shot job: applies migrations then exits. Runs before the server and is
+  # safe to scale the server independently (migrations run exactly once here).
+  migrate:
+    <<: *app-build
+    container_name: kio3-migrate
+    restart: "no"
+    # App secrets / config (LOG_LEVEL, API_KEY, API_KEY_HEADER, OPENAI_API_KEY)
+    # come from the repo-root .env; alembic's env.py reads the full Config too.
+    env_file:
+      - ../.env
+    environment: *db-env
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    command: alembic upgrade head
+
+  server:
+    <<: *app-build
+    container_name: kio3-server
+    restart: always
+    env_file:
+      - ../.env
+    environment: *db-env
+    ports:
+      - "8000:8000"
+    depends_on:
+      # Wait for the schema to be migrated before serving traffic.
+      migrate:
+        condition: service_completed_successfully
+    command: fastapi run main.py --port 8000

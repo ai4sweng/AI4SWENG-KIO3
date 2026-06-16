@@ -24,7 +24,10 @@ Database:
 
 ## How to run
 
-Below are the commands to bootstrap and run the application locally.
+### Local development
+
+Below are the commands to bootstrap and run the application locally (app on the
+host, Postgres in Docker).
 
 Sync dependencies:
 
@@ -38,10 +41,10 @@ Handle environment variables:
 cp .env.template .env # then edit the file accordingly
 ```
 
-Start docker (in the docker folder):
+Start only the database (from the repo root):
 
 ```bash
-docker compose up -d
+docker compose -f docker/docker-compose.yml up -d postgres-db
 ```
 
 Run database migrations (this ensures your database schema is up-to-date with your models):
@@ -54,6 +57,42 @@ Start the microservice (development):
 
 ```bash
 uv run fastapi dev
+```
+
+### Dockerized (full stack)
+
+Runs everything in containers: Postgres, a one-shot migration job, and the
+production server.
+
+Make sure a `.env` exists with at least `LOG_LEVEL`, `API_KEY`, `API_KEY_HEADER`
+and `OPENAI_API_KEY` (the database coordinates are supplied by Compose, so they
+do **not** need to be in `.env`):
+
+```bash
+cp .env.template .env # then edit the file accordingly
+```
+
+Build the image and start the stack (from the repo root):
+
+```bash
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+Compose brings the services up in order: `postgres-db` becomes healthy →
+`migrate` applies `alembic upgrade head` and exits → `server` starts once the
+migration has completed successfully. The API is then available at
+`http://localhost:8000` (interactive docs at `/docs`, health at `/health`).
+
+Follow the server logs:
+
+```bash
+docker compose -f docker/docker-compose.yml logs -f server
+```
+
+Stop the stack (add `-v` to also drop the database volume):
+
+```bash
+docker compose -f docker/docker-compose.yml down
 ```
 
 ## Structure
