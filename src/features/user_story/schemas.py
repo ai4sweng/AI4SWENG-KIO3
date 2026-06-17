@@ -48,6 +48,15 @@ class GenerateAcceptanceCriteriaOut(BaseModel):
     acceptance_criteria: list[str]
 
 
+class AcceptanceCriteriaForStoryOut(BaseModel):
+    user_story: UserStoryOut
+    acceptance_criteria: list[str]
+
+
+class GenerateAcceptanceCriteriaAggregateOut(BaseModel):
+    results: list[AcceptanceCriteriaForStoryOut]
+
+
 class EvaluateUserStoriesIn(BaseModel):
     user_stories: list[UserStoryIn]
     text: str

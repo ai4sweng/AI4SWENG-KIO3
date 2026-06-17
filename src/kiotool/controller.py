@@ -61,6 +61,8 @@ class AgentController:
                     execution_result.user_stories = tool_result
                 case "evaluate_user_stories":
                     execution_result.evaluation = tool_result
+                case "generate_acceptance_criteria":
+                    execution_result.acceptance_criteria = tool_result
                 case "generate_requirements":
                     execution_result.requirements = tool_result
                 case _:
