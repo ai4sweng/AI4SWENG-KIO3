@@ -7,7 +7,12 @@ from src.kiotool.agent import (
     get_plan_agent,
 )
 from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
-from src.core.dependencies import LLMFactoryDep, SessionDep, UserStoryRepositoryDep
+from src.core.dependencies import (
+    LLMFactoryDep,
+    RequirementRepositoryDep,
+    SessionDep,
+    UserStoryRepositoryDep,
+)
 from src.core.schemas import KioRequest, KioResponse
 
 
@@ -17,17 +22,24 @@ class AgentController:
         session: SessionDep,
         llm_factory: LLMFactoryDep,
         user_story_repo: UserStoryRepositoryDep,
+        requirement_repo: RequirementRepositoryDep,
     ) -> None:
         self.session = session
         self.llm_factory = llm_factory
         self.user_story_repo = user_story_repo
+        self.requirement_repo = requirement_repo
 
     async def post_execute(
         self,
         request: KioRequest[AgentExecutionIn],
     ) -> KioResponse[AgentExecutionOut]:
         # initialize deps, session and unpack input payload
-        deps = ToolDependencies(self.session, self.llm_factory, self.user_story_repo)
+        deps = ToolDependencies(
+            self.session,
+            self.llm_factory,
+            self.user_story_repo,
+            self.requirement_repo,
+        )
         session_id = self.session.init_session()
         self._unpack_into_session(request, session_id)
 
@@ -49,6 +61,8 @@ class AgentController:
                     execution_result.user_stories = tool_result
                 case "evaluate_user_stories":
                     execution_result.evaluation = tool_result
+                case "generate_requirements":
+                    execution_result.requirements = tool_result
                 case _:
                     pass
 

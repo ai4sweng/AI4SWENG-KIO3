@@ -10,7 +10,12 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from src.core.config import read_config
-from src.services.interfaces import ILLMFactory, ISession, IUserStoryRepository
+from src.services.interfaces import (
+    ILLMFactory,
+    IRequirementRepository,
+    ISession,
+    IUserStoryRepository,
+)
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -23,6 +28,7 @@ class ToolDependencies:
     session: ISession
     llm_factory: ILLMFactory
     user_story_repo: IUserStoryRepository
+    requirement_repo: IRequirementRepository
 
 
 class Tool(BaseModel):

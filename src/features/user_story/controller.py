@@ -29,7 +29,7 @@ class UserStoryController:
     ) -> KioResponse[GenerateUserStoriesOut]:
         logger.trace("generating user stories")
 
-        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        llm = self.llm_factory.get("openai", "gpt-5.4-mini")
         handler = GenerateUserStoriesHandler(llm, self.user_story_repo)
         user_stories = await handler.handle(request.payload.text)
 
@@ -64,7 +64,7 @@ class UserStoryController:
     ) -> KioResponse[EvaluateUserStoriesAggregateOut]:
         logger.trace("evaluating user stories")
 
-        llm = self.llm_factory.get("openai", "gpt-5-mini")
+        llm = self.llm_factory.get("openai", "gpt-5.4-mini")
         handler = EvaluateUserStoriesHandler(llm)
 
         coverage, correctness, matches, qus_results, qus = await handler.handle(
