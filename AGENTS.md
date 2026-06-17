@@ -62,6 +62,31 @@ All settings come from environment variables loaded into `Config`
 the compose file, so `.env` only needs the app secrets. Access config via the
 `ConfigDep` FastAPI dependency or `read_config()` (cached singleton).
 
+## Typing & structural compliance
+
+General expectations for code you add or modify:
+
+- **Prefer typed Python.** Annotate function parameters, return values,
+  attributes, and non-trivial locals. Favor precise types over `Any`, and use
+  `T | None`, generics (e.g. `KioRequest[T]`), and the `Protocol` interfaces in
+  `src/services/interfaces.py` where they fit. Leaving something untyped is fine
+  when typing it is genuinely impractical (e.g. some dynamic metaprogramming).
+  `# type: ignore` is acceptable for the occasional unavoidable case — just
+  don't lean on it to paper over fixable issues.
+- **Follow the established conventions.** Aim to fit new code into the
+  architecture described below rather than introducing a parallel style: respect
+  the `router → controller → handler → services` layering, keep new domains as
+  feature slices under `src/features/<feature>/` with the standard file layout,
+  prefer the `Protocol` interfaces and the DI aliases in
+  `src/core/dependencies.py` over instantiating concretes directly, raise
+  `KioException` subclasses for errors, and use the `KioRequest`/`KioResponse`
+  envelopes for I/O.
+- **Match the local idiom.** Mirror the naming, structure, and patterns of the
+  surrounding code, and reuse existing helpers and base classes instead of
+  reimplementing them.
+- **Keep it clean.** Run `uv run ruff check` and `uv run ruff format` before
+  considering a change done.
+
 ## Architecture
 
 ### Request flow
