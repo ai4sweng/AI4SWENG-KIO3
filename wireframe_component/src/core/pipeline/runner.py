@@ -54,13 +54,6 @@ def run_pipeline(
     run_dir = ensure_run_dir(config.output_dir, run_id)
     print(f"    Checkpoint directory: {run_dir}")
 
-    def _checkpoint(label: str, fn, *args, **kwargs) -> None:
-        try:
-            fn(*args, **kwargs)
-            print(f"    [✓] {label}")
-        except Exception as exc:
-            print(f"    [!] {label} — {exc}")
-
     # ── 1. Retrieve ────────────────────────────────────────────────────────────
     print(f"--- Step 1/7: Retrieving UIAKB context ({len(requirements)} requirements)...")
     hits = retrieve_step(requirements, akb_entries)

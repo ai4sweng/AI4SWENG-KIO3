@@ -30,10 +30,10 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from ..models.wireframe_metamodel import WireframeSpec, UIComponent, UIWidget
-from ..models.wireframe_types import RequirementPriority
+from ..models.wireframe_model import WireframeSpec, UIComponent, UIWidget
+from ..models.architecture_types import RequirementPriority
 
-Mode = Literal["draft", "strict"]
+# Mode = Literal["draft", "strict"]
 
 
 @dataclass(frozen=True)

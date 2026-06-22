@@ -2,7 +2,7 @@
 types.py
 ────────
 Pipeline configuration and run artifact dataclasses.
-Analogous to ArchPlanner's pipeline/types.py.
+
 """
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from typing import Any
-    from ..models.wireframe_metamodel import WireframeSpec
+    from ..models.wireframe_model import WireframeSpec
     from ..models.requirement_model import FormalRequirement
-    from ..akb.retrieval import UIRetrievalHit
-    from ..validation.metamodel_validation import WireframeValidationIssue
+    from ..akb.types import UIRetrievalHit
+    from ..validation.wireframe_model_validation import WireframeValidationIssue
 
 
 @dataclass

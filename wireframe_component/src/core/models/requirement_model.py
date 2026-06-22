@@ -10,7 +10,7 @@ from typing import Annotated
 from pydantic import Field
 
 from .common_types import StrictModel
-from .wireframe_types import RequirementId, RequirementType, RequirementPriority
+from .architecture_types import RequirementId, RequirementType, RequirementPriority
 
 
 class FormalRequirement(StrictModel):

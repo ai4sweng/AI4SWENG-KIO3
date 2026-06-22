@@ -1,36 +1,52 @@
-"""
-akb_model.py
-────────────
-UI Architecture Knowledge Base (UIAKB) entry model.
 
-Analogous to ArchPlanner's AKBEntry but focused on UI/UX patterns,
-navigation patterns, and layout guidelines rather than architectural tactics.
-
-Each UIAKBEntry represents a reusable UI design pattern or guideline that
-can be retrieved and injected into the LLM prompt to ground wireframe
-generation in established best practices.
-
-Example entries:
-  - Login Screen Pattern (auth, security)
-  - Wizard / Multi-step Form (checkout, onboarding)
-  - Dashboard Overview Pattern (data display, navigation)
-  - Tab Bar Navigation (mobile, navigation)
-"""
 from datetime import datetime, timezone
+from enum import Enum
 from typing import Annotated
 
 from pydantic import Field
 
 from .common_types import StrictModel, EvidenceLink, VERSION_PATTERN
-from .wireframe_types import (
-    UIAKBId,
-    UIAKBItemType,
-    UIComponentType,
-    ScreenPurpose,
-)
+from .wireframe_types import UIComponentType, ScreenPurpose
+
+# -------------------------
+# ID Patterns
+# -------------------------
+
+UIAKB_ID_PATTERN  = r"^UIAKB-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
 
 
-# ─── Sub-models ───────────────────────────────────────────────────────────────
+# -------------------------
+# ID / Ref Types
+# -------------------------
+
+UIAKBId = Annotated[
+    str,
+    Field(
+        pattern=UIAKB_ID_PATTERN,
+        description="Unique UI knowledge base entry identifier.",
+        json_schema_extra={"examples": ["UIAKB-001", "UIAKB-NAV-01"]},
+    ),
+]
+
+
+# -------------------------
+# Enums
+# -------------------------
+
+class UIAKBItemType(str, Enum):
+    """Categories of UI/UX knowledge base entries."""
+    ui_pattern          = "ui_pattern"
+    navigation_pattern  = "navigation_pattern"
+    ux_guideline        = "ux_guideline"
+    accessibility       = "accessibility"
+    layout_pattern      = "layout_pattern"
+    anti_pattern        = "anti_pattern"
+    interaction_pattern = "interaction_pattern"
+
+
+# -------------------------
+# Sub-models
+# -------------------------
 
 class UIApplicability(StrictModel):
     """
@@ -55,7 +71,6 @@ class UIApplicability(StrictModel):
         description="Patterns that should not be combined with this one.",
     )
 
-
 class SuggestedScreen(StrictModel):
     """
     A screen template suggested by a UI pattern.
@@ -68,7 +83,7 @@ class SuggestedScreen(StrictModel):
     purpose: ScreenPurpose = Field(
         description="Functional role of the suggested screen.",
     )
-    suggested_components: list[str] = Field(
+    suggested_components: list[UIComponentType] = Field(
         default_factory=list,
         description=(
             "List of UIComponentType values recommended for this screen. "
@@ -77,9 +92,9 @@ class SuggestedScreen(StrictModel):
         json_schema_extra={"examples": [["form", "input_field", "button", "link"]]},
     )
     notes: str = Field(default="", description="Design notes for this screen template.")
+    
 
-
-class UIKBEffects(StrictModel):
+class UIProfile(StrictModel):
     """
     The structural and UX impact of applying this pattern.
     """
@@ -96,13 +111,28 @@ class UIKBEffects(StrictModel):
         description="Typical navigation paths in natural language.",
         json_schema_extra={"examples": [["Landing → Login → Dashboard", "Cart → Checkout → Confirmation"]]},
     )
-    ux_impacts: list[str] = Field(
+
+class UIEffects(StrictModel):
+    """
+    The consequences of applying this pattern, both structural and UX-related.
+    """
+    structural_effects: list[str] = Field(
+        default_factory=list,
+        description="Structural changes or impacts resulting from this pattern.",
+    )
+    ux_effects: list[str] = Field(
         default_factory=list,
         description="UX quality attributes affected (e.g., learnability, efficiency).",
     )
+    flow_effects: list[str] = Field(
+        default_factory=list,
+        description="Changes to user flows or navigation complexity.",
+    )   
 
 
-# ─── UIAKBEntry ───────────────────────────────────────────────────────────────
+# -------------------------
+# Main Model
+# -------------------------
 
 class UIAKBEntry(StrictModel):
     """
@@ -134,6 +164,10 @@ class UIAKBEntry(StrictModel):
         default_factory=UIApplicability,
         description="When and where to apply this pattern.",
     )
+    profile: UIProfile = Field(
+        default_factory=UIProfile,
+        description="Typical structural and UX characteristics when this pattern is applied.",
+    )
     benefits: list[str] = Field(
         default_factory=list,
         description="UX and design advantages.",
@@ -144,8 +178,8 @@ class UIAKBEntry(StrictModel):
         description="Trade-offs or risks.",
         json_schema_extra={"examples": [["Adds an extra screen to the flow", "Can feel repetitive for power users"]]},
     )
-    effects: UIKBEffects = Field(
-        default_factory=UIKBEffects,
+    effects: UIEffects = Field(
+        default_factory=UIEffects,
         description="Structural and UX consequences of applying this pattern.",
     )
     evidence: list[EvidenceLink] = Field(

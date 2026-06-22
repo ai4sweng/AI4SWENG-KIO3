@@ -5,102 +5,12 @@ All ID patterns, Annotated ID types, and Enum definitions for the
 WirePlanner metamodel.  This is the single source of truth for type
 identifiers — import from here, never redefine elsewhere.
 """
-import re
+
 from enum import Enum
-from typing import Annotated
-
-from pydantic import Field
-
-# ─── ID Patterns ──────────────────────────────────────────────────────────────
-# Convention: PREFIX-[OPTIONAL_SEGMENT-]NUMBER
-# OPTIONAL_SEGMENT: 1-20 uppercase alphanumeric chars / hyphens
-# NUMBER: 1 or more digits
-#
-# Examples:
-#   SCR-001          SCR-AUTH-01
-#   CMP-001          CMP-NAV-001
-#   FLOW-001         FLOW-AUTH-01
-#   WTRACE-001
-#   REQ-001          REQ-AUTH-01
-#   UIAKB-001        UIAKB-NAV-01
-
-SCR_ID_PATTERN    = r"^SCR-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
-CMP_ID_PATTERN    = r"^CMP-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
-FLOW_ID_PATTERN   = r"^FLOW-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
-WTRACE_ID_PATTERN = r"^WTRACE-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
-REQ_ID_PATTERN    = r"^REQ-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
-UIAKB_ID_PATTERN  = r"^UIAKB-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
-
-# Compiled versions used by validation module
-ELEMENT_ID_PATTERNS: dict[str, re.Pattern] = {
-    "screen":     re.compile(SCR_ID_PATTERN),
-    "component":  re.compile(CMP_ID_PATTERN),
-    "flow":       re.compile(FLOW_ID_PATTERN),
-    "trace":      re.compile(WTRACE_ID_PATTERN),
-    "requirement":re.compile(REQ_ID_PATTERN),
-    "uiakb":      re.compile(UIAKB_ID_PATTERN),
-}
-
-# ─── Annotated ID Types ───────────────────────────────────────────────────────
-
-ScreenId = Annotated[
-    str,
-    Field(
-        pattern=SCR_ID_PATTERN,
-        description="Unique screen identifier, e.g. 'SCR-001' or 'SCR-AUTH-01'.",
-        json_schema_extra={"examples": ["SCR-001", "SCR-AUTH-01"]},
-    ),
-]
-
-ComponentId = Annotated[
-    str,
-    Field(
-        pattern=CMP_ID_PATTERN,
-        description="Unique UI component identifier, e.g. 'CMP-001'.",
-        json_schema_extra={"examples": ["CMP-001", "CMP-NAV-001"]},
-    ),
-]
-
-FlowId = Annotated[
-    str,
-    Field(
-        pattern=FLOW_ID_PATTERN,
-        description="Unique navigation flow identifier, e.g. 'FLOW-001'.",
-        json_schema_extra={"examples": ["FLOW-001", "FLOW-AUTH-01"]},
-    ),
-]
-
-WireframeTraceId = Annotated[
-    str,
-    Field(
-        pattern=WTRACE_ID_PATTERN,
-        description="Unique trace link identifier, e.g. 'WTRACE-001'.",
-        json_schema_extra={"examples": ["WTRACE-001"]},
-    ),
-]
-
-RequirementId = Annotated[
-    str,
-    Field(
-        pattern=REQ_ID_PATTERN,
-        description="Unique requirement identifier, e.g. 'REQ-001'.",
-        json_schema_extra={"examples": ["REQ-001", "REQ-AUTH-01"]},
-    ),
-]
-
-UIAKBId = Annotated[
-    str,
-    Field(
-        pattern=UIAKB_ID_PATTERN,
-        description="Unique UI knowledge base entry identifier.",
-        json_schema_extra={"examples": ["UIAKB-001", "UIAKB-NAV-01"]},
-    ),
-]
-
 
 # ─── Enums ────────────────────────────────────────────────────────────────────
 
-class UIComponentType(str, Enum):
+class UIComponentType(str, Enum): # Se usa en metamodel también
     """
     Catalogue of recognised UI component types.
     Drives both the LLM prompt constraints and the SVG renderer's
@@ -170,8 +80,7 @@ class UIComponentType(str, Enum):
     # ── Fallback ─────────────────────────────────────────────────────────────
     other        = "other"         # any component not covered above
 
-
-class ScreenPurpose(str, Enum):
+class ScreenPurpose(str, Enum): # Se usa en metamodel también
     """
     High-level functional role of a screen.
     Used for validation (e.g., ensuring auth flows have an entry point)
@@ -189,56 +98,3 @@ class ScreenPurpose(str, Enum):
     checkout     = "checkout"      # purchase / payment flow
     error        = "error"         # 404, 500 or access denied page
     other        = "other"
-
-
-class FlowTrigger(str, Enum):
-    """
-    The user interaction type that triggers a NavigationFlow.
-
-    Used by the renderer to style arrows (dashed for auto_redirect /
-    back_navigation) and by the validation module to detect nonsensical
-    trigger assignments.
-    """
-    button_click    = "button_click"     # user clicks a button or CTA
-    form_submit     = "form_submit"      # user submits a form
-    link_click      = "link_click"       # user clicks a text hyperlink
-    card_click      = "card_click"       # user clicks a card or list item
-    icon_click      = "icon_click"       # user clicks an icon button
-    auto_redirect   = "auto_redirect"    # system redirects automatically
-    page_load       = "page_load"        # navigation on initial page load
-    back_navigation = "back_navigation"  # user navigates back
-
-
-class WireframeTraceRelation(str, Enum):
-    """The type of relationship between a requirement and a wireframe screen."""
-    satisfies    = "satisfies"
-    motivates    = "motivates"
-    constrains   = "constrains"
-    derived_from = "derived_from"
-
-
-class UIAKBItemType(str, Enum):
-    """Categories of UI/UX knowledge base entries."""
-    ui_pattern          = "ui_pattern"
-    navigation_pattern  = "navigation_pattern"
-    ux_guideline        = "ux_guideline"
-    accessibility       = "accessibility"
-    layout_pattern      = "layout_pattern"
-    anti_pattern        = "anti_pattern"
-    interaction_pattern = "interaction_pattern"
-
-
-class RequirementType(str, Enum):
-    """Categorization of requirements (reused from ArchPlanner)."""
-    functional     = "functional"
-    non_functional = "non_functional"
-    constraint     = "constraint"
-    assumption     = "assumption"
-
-
-class RequirementPriority(str, Enum):
-    """MoSCoW prioritization."""
-    must   = "must"
-    should = "should"
-    could  = "could"
-    want   = "want"

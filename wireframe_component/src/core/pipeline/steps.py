@@ -13,12 +13,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ..models.wireframe_metamodel import WireframeSpec
+    from ..models.wireframe_model import WireframeSpec
     from ..models.requirement_model import FormalRequirement
     from ..models.akb_model import UIAKBEntry
-    from ..akb.retrieval import UIRetrievalHit
+    from ..akb.types import UIRetrievalHit
     from ..llm.client import LLMClient
-    from ..validation.metamodel_validation import WireframeValidationIssue
+    from ..validation.wireframe_model_validation import WireframeValidationIssue
 
 
 def retrieve_step(
@@ -59,8 +59,7 @@ def generation_step(
     If use_constraints=True, passes the WireframeSpec JSON Schema to
     enable structured/constrained output generation.
     """
-    from ..models.wireframe_metamodel import WireframeSpec
-
+    from ..models.wireframe_model import WireframeSpec
     schema = WireframeSpec.model_json_schema() if use_constraints else None
     return client.generate_wireframes(
         prompt=prompt,
@@ -81,7 +80,7 @@ def processing_step(
         all_issues  — validation issues per candidate (aligned with raw_responses)
     """
     from ..llm.parsing import extract_json
-    from ..validation.metamodel_validation import validate_structure, validate_semantics
+    from ..validation.wireframe_model_validation import validate_structure, validate_semantics
 
     wireframes: list[WireframeSpec] = []
     all_issues: list[list[WireframeValidationIssue]] = []
@@ -101,7 +100,7 @@ def processing_step(
                 wireframes.append(spec)
 
         except Exception as exc:
-            from ..validation.metamodel_validation import WireframeValidationIssue
+            from ..validation.wireframe_model_validation import WireframeValidationIssue
             issues.append(WireframeValidationIssue(
                 layer="structure",
                 path="",
@@ -127,7 +126,7 @@ def refinement_step(
     Returns the refined raw response string (may still contain errors).
     """
     from ..llm.prompts import assemble_refinement_prompt
-    from ..models.wireframe_metamodel import WireframeSpec
+    from ..models.wireframe_model import WireframeSpec
 
     prompt = assemble_refinement_prompt(previous_response, issues)
     schema = WireframeSpec.model_json_schema() if use_constraints else None

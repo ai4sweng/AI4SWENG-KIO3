@@ -14,8 +14,8 @@ Scoring weights (identical to ArchPlanner for consistency):
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Iterable
+from ..akb.types import UIRetrievalHit
 
 if TYPE_CHECKING:
     from ..models.requirement_model import FormalRequirement
@@ -51,14 +51,6 @@ def _requirement_tokens(
         for t in r.tags:
             tags.add(t.lower())
     return tokens, tags
-
-
-@dataclass(frozen=True)
-class UIRetrievalHit:
-    """A scored UIAKB entry retrieved for a set of requirements."""
-    entry: UIAKBEntry
-    score: float
-    matched_tokens: tuple[str, ...]
 
 
 def retrieve_uiakb(

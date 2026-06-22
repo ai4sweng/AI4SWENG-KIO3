@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 import drawsvg as dw
 
 if TYPE_CHECKING:
-    from ..models.wireframe_metamodel import WireframeSpec
+    from ..models.wireframe_model import WireframeSpec
 
 # ─── Layout constants ─────────────────────────────────────────────────────────
 TITLE_H       = 28    # coloured title bar height

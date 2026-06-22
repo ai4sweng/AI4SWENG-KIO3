@@ -31,38 +31,121 @@ Design decisions (v2):
 from __future__ import annotations
 
 from typing import Annotated
-
+from enum import Enum
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 
 from .common_types import StrictModel, EvidenceLink, VERSION_PATTERN, HEX_COLOR_PATTERN
-from .wireframe_types import (
-    ScreenId,
-    ComponentId,
-    FlowId,
-    WireframeTraceId,
-    RequirementId,
-    UIComponentType,
-    ScreenPurpose,
-    FlowTrigger,
-    WireframeTraceRelation,
-    RequirementType,
-    RequirementPriority,
-)
+from .architecture_types import RequirementId, RequirementType, RequirementPriority
+from .wireframe_types import UIComponentType, ScreenPurpose
 
 
-# ─── Canvas / Dimensions ──────────────────────────────────────────────────────
+# -------------------------
+# ID Patterns
+# -------------------------
+
+SCR_ID_PATTERN = r"^SCR-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
+CMP_ID_PATTERN    = r"^CMP-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
+FLOW_ID_PATTERN   = r"^FLOW-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
+WTRACE_ID_PATTERN = r"^WTRACE-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
+
+# -------------------------
+# ID / Ref Types
+# -------------------------
+
+ScreenId = Annotated[
+    str,
+    Field(
+        pattern=SCR_ID_PATTERN,
+        description="Unique screen identifier, e.g. 'SCR-001' or 'SCR-AUTH-01'.",
+        json_schema_extra={"examples": ["SCR-001", "SCR-AUTH-01"]},
+    ),
+]
+
+ComponentId = Annotated[
+    str,
+    Field(
+        pattern=CMP_ID_PATTERN,
+        description="Unique UI component identifier, e.g. 'CMP-001'.",
+        json_schema_extra={"examples": ["CMP-001", "CMP-NAV-001"]},
+    ),
+]
+
+FlowId = Annotated[
+    str,
+    Field(
+        pattern=FLOW_ID_PATTERN,
+        description="Unique navigation flow identifier, e.g. 'FLOW-001'.",
+        json_schema_extra={"examples": ["FLOW-001", "FLOW-AUTH-01"]},
+    ),
+]
+
+WireframeTraceId = Annotated[
+    str,
+    Field(
+        pattern=WTRACE_ID_PATTERN,
+        description="Unique trace link identifier, e.g. 'WTRACE-001'.",
+        json_schema_extra={"examples": ["WTRACE-001"]},
+    ),
+]
+
+# -------------------------
+# Enums
+# -------------------------
+
+class FlowTrigger(str, Enum):
+    """
+    The user interaction type that triggers a NavigationFlow.
+
+    Used by the renderer to style arrows (dashed for auto_redirect /
+    back_navigation) and by the validation module to detect nonsensical
+    trigger assignments.
+    """
+    button_click    = "button_click"     # user clicks a button or CTA
+    form_submit     = "form_submit"      # user submits a form
+    link_click      = "link_click"       # user clicks a text hyperlink
+    card_click      = "card_click"       # user clicks a card or list item
+    icon_click      = "icon_click"       # user clicks an icon button
+    auto_redirect   = "auto_redirect"    # system redirects automatically
+    page_load       = "page_load"        # navigation on initial page load
+    back_navigation = "back_navigation"  # user navigates back
+
+
+class WireframeTraceRelation(str, Enum):
+    """The type of relationship between a requirement and a wireframe screen."""
+    satisfies    = "satisfies"
+    motivates    = "motivates"
+    constrains   = "constrains"
+    derived_from = "derived_from"
+
+
+# -------------------------
+# Sub-models
+# -------------------------
+
+# ─── RequirementRef ─────────────────────────────────────────────────────────────
+
+class RequirementRef(StrictModel):
+    """
+    Lightweight reference to a requirement embedded in the WireframeSpec
+    for context and traceability.  The full FormalRequirement lives in the
+    input file; this is a copy of the most relevant fields.
+    """
+    id: RequirementId
+    summary: Annotated[str, Field(
+        min_length=1,
+        description="Short summary copied from the original requirement.",
+        json_schema_extra={"examples": ["User Login", "Product Search"]},
+    )]
+    type: RequirementType
+    priority: RequirementPriority = Field(default=RequirementPriority.must)
+
+# ─── CanvasConfig ─────────────────────────────────────────────────────────────
 
 class CanvasConfig(StrictModel):
     """SVG canvas dimensions. The renderer expands these if auto_layout overflows."""
     width:  int = Field(default=1400, ge=200, description="Canvas width in pixels.")
     height: int = Field(default=900,  ge=200, description="Canvas height in pixels.")
-
-
-class ScreenDimensions(StrictModel):
-    """Card dimensions. Height auto-expands in the renderer to fit all component rows."""
-    width:  int = Field(default=200, ge=80,  description="Card width in pixels.")
-    height: int = Field(default=200, ge=60,  description="Card minimum height in pixels.")
 
 
 # ─── UIWidget — leaf node ─────────────────────────────────────────────────────
@@ -161,6 +244,11 @@ class UIComponent(StrictModel):
 
 
 # ─── UIScreen ─────────────────────────────────────────────────────────────────
+
+class ScreenDimensions(StrictModel):
+    """Card dimensions. Height auto-expands in the renderer to fit all component rows."""
+    width:  int = Field(default=200, ge=80,  description="Card width in pixels.")
+    height: int = Field(default=200, ge=60,  description="Card minimum height in pixels.")
 
 class UIScreen(StrictModel):
     """
@@ -282,22 +370,6 @@ class NavigationFlow(StrictModel):
 
 # ─── Traceability ─────────────────────────────────────────────────────────────
 
-class RequirementRef(StrictModel):
-    """
-    Lightweight reference to a requirement embedded in the WireframeSpec
-    for context and traceability.  The full FormalRequirement lives in the
-    input file; this is a copy of the most relevant fields.
-    """
-    id: RequirementId
-    summary: Annotated[str, Field(
-        min_length=1,
-        description="Short summary copied from the original requirement.",
-        json_schema_extra={"examples": ["User Login", "Product Search"]},
-    )]
-    type: RequirementType
-    priority: RequirementPriority = Field(default=RequirementPriority.must)
-
-
 class WireframeTraceLink(StrictModel):
     """
     A traceability link connecting a formal requirement to a screen.
@@ -329,7 +401,9 @@ class WireframeTraceLink(StrictModel):
     )
 
 
-# ─── WireframeSpec (root model) ───────────────────────────────────────────────
+# -------------------------
+# Main Model
+# -------------------------
 
 class WireframeSpec(StrictModel):
     """

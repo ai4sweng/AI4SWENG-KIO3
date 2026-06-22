@@ -19,12 +19,12 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ..models.requirement_model import FormalRequirement
     from ..akb.retrieval import UIRetrievalHit
-    from ..validation.metamodel_validation import WireframeValidationIssue
+    from ..validation.wireframe_model_validation import WireframeValidationIssue
 
 
 def _schema_snippet() -> str:
     """Return a compact JSON Schema for WireframeSpec (lazy import to avoid circulars)."""
-    from ..models.wireframe_metamodel import WireframeSpec
+    from ..models.wireframe_model import WireframeSpec
     schema = WireframeSpec.model_json_schema()
     return json.dumps(schema, indent=2)
 
@@ -56,9 +56,21 @@ def assemble_prompt(
             lines.append(f"  {e.description}")
             if e.benefits:
                 lines.append(f"  Benefits: {', '.join(e.benefits[:3])}")
-            if e.effects and e.effects.suggested_screens:
-                screen_names = [s.name_hint for s in e.effects.suggested_screens[:4]]
-                lines.append(f"  Suggested screens: {', '.join(screen_names)}")
+            if e.profile and e.profile.suggested_screens:
+                screen_names = [s.name_hint for s in e.profile.suggested_screens[:4] if s.name_hint]
+                if screen_names:
+                    lines.append(f"  Suggested screens: {', '.join(screen_names)}")
+            if e.profile and e.profile.suggested_component_types:
+                comp_names = [c.value for c in e.profile.suggested_component_types[:6]]
+                lines.append(f"  Suggested components: {', '.join(comp_names)}")
+            if e.profile and e.profile.typical_flows:
+                lines.append(f"  Typical flows: {', '.join(e.profile.typical_flows[:2])}")
+            if e.effects and e.effects.ux_effects:
+                lines.append(f"  UX effects: {', '.join(e.effects.ux_effects[:3])}")
+            if e.effects and e.effects.structural_effects:
+                lines.append(f"  Structural effects: {', '.join(e.effects.structural_effects[:2])}")
+            if e.effects and e.effects.flow_effects:
+                lines.append(f"  Flow effects: {', '.join(e.effects.flow_effects[:2])}")
             lines.append("")
         akb_block = "\n".join(lines)
 
@@ -81,11 +93,11 @@ formal requirements provided below.
 
 ### Instructions:
 1. Create a `WireframeSpec` that covers all MUST requirements.
-2. Design 4–8 screens (UIScreen objects). Every screen MUST have:
-   - A unique `id` matching pattern `SCR-[0-9]+`
+2. Design screens (UIScreen objects). Every screen MUST have:
+    - A unique `id` matching the schema pattern (e.g. `SCR-001` or `SCR-AUTH-01`)
    - A non-empty `description` (1–2 sentences justifying the screen's existence)
    - A `route` string (e.g. `/login`, `/products/:id`)
-   - 2–6 `components` (UIComponent objects)
+   - `components` (UIComponent objects)
 3. Components use `flow_ref` (NOT `navigates_to`) to reference navigation flows.
    - `flow_ref` must be the `id` of a NavigationFlow declared in `flows[]`.
    - Leave `flow_ref` null for components that do not trigger navigation.

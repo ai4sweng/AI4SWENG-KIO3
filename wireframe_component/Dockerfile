@@ -20,4 +20,4 @@ RUN mkdir -p output
 
 EXPOSE 8000
 
-CMD ["uvicorn", "ai4sweng_wireplanner.api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "api.api:app", "--host", "0.0.0.0", "--port", "8000"]
