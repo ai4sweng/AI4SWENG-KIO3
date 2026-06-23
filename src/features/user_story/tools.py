@@ -35,11 +35,14 @@ async def generate_user_stories(
 
 @kiotool(
     name="generate_acceptance_criteria",
-    description="""Generate acceptance criteria for a set of previously generated user stories.
+    description="""Generate acceptance criteria for a set of existing user stories.
+    Acceptance criteria are always tied to a specific user story, so the user stories
+    must already exist before this tool is called. If no user stories have been generated
+    yet, generate them first (with the user-story tool), then call this tool.
 
-    # Important
-    Acceptance criteria are generated per user story, so user stories must exist
-    first. Generate user stories before asking for their acceptance criteria.
+    By default, generate acceptance criteria immediately after generating user stories,
+    in the same workflow. Only skip this step if the user explicitly asks you not to
+    generate acceptance criteria
     """,
 )
 async def generate_acceptance_criteria(
@@ -82,7 +85,7 @@ async def evaluate_user_stories(
     deps: ToolDependencies,
     session_id: str,
 ) -> EvaluateUserStoriesAggregateOut:
-    llm = deps.llm_factory.get("openai", "gpt-5-mini")
+    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
     handler = EvaluateUserStoriesHandler(llm)
 
     text = deps.session.get_value(session_id, "text", str)

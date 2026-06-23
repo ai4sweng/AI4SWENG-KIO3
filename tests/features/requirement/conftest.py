@@ -9,6 +9,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 
 from main import app
 from src.core.authentication import _with_authentication
@@ -17,15 +18,17 @@ from src.services.interfaces import ILLM
 from src.services.llm_factory import LLMFactory
 from src.services.repositories.requirement_repository import RequirementRepository
 
-_MOCK_LLM_RESPONSE = (
-    "REQ-001: The system shall perform vector addition on input arrays.\n"
-    "REQ-002: The system shall operate within a 10 ns clock period."
-)
+_MOCK_REQUIREMENTS = [
+    "REQ-001: The system shall perform vector addition on input arrays.",
+    "REQ-002: The system shall operate within a 10 ns clock period.",
+]
 
 
 class _MockLLM:
-    async def generate(self, prompt: str) -> str:
-        return _MOCK_LLM_RESPONSE
+    async def generate_structured[T: BaseModel](
+        self, prompt: str, response_format: type[T]
+    ) -> T:
+        return response_format(requirements=_MOCK_REQUIREMENTS)
 
 
 class _MockLLMFactory:

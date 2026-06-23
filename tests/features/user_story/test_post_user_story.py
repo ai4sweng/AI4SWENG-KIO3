@@ -116,23 +116,20 @@ def test_acceptance_criteria_empty_list_is_returned_as_empty_array(
     assert response.json()["data"]["acceptance_criteria"] == []
 
 
-def test_no_acceptance_criteria_calls_when_no_user_stories(
+def test_generate_user_stories_does_not_generate_acceptance_criteria(
     make_client: Callable[..., TestClient],
 ) -> None:
-    """A6: an empty story list short-circuits — generate_structured and update are never called."""
+    """A6: POST /user-stories/ generates stories only — it never triggers
+    acceptance-criteria generation (repo.update is never called)."""
 
     class EmptyStoriesLLM:
-        def __init__(self) -> None:
-            self.structured_calls = 0
-
         async def generate(self, prompt: str) -> str:
-            return "[]"
+            raise AssertionError("generate() is not used by user-story generation")
 
         async def generate_structured[T: BaseModel](
             self, prompt: str, response_format: type[T]
         ) -> T:
-            self.structured_calls += 1
-            return response_format(user_story="x", criteria=["c"])
+            return response_format(user_stories=[])
 
     class CountingRepo:
         def __init__(self) -> None:
@@ -148,13 +145,11 @@ def test_no_acceptance_criteria_calls_when_no_user_stories(
             self.update_calls += 1
             return None
 
-    llm = EmptyStoriesLLM()
     repo = CountingRepo()
-    client = make_client(llm=llm, repo=repo)
+    client = make_client(llm=EmptyStoriesLLM(), repo=repo)
 
     response = client.post("/user-stories/", json=_VALID_PAYLOAD)
 
     assert response.status_code == status.HTTP_201_CREATED
     assert response.json()["data"]["user_stories"] == []
-    assert llm.structured_calls == 0
     assert repo.update_calls == 0

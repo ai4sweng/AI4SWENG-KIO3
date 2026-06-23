@@ -31,12 +31,9 @@ The following fields comprise the base template of a requirement:
 # Output format
 By default, deliver the requirements as structured cards with the indicated fields. If the user provides a vague statement, first show them the problem (what is missing: trigger, interface, threshold, verification).
 
-Return plain text only.
-Write one requirement per line.
+Return the requirements as a list, where each entry contains exactly one complete requirement.
 Do not add introductions, explanations, or conclusions.
-Each line must contain exactly one complete requirement.
-Do not use bullets, numbering, or Markdown blocks.
-If no valid requirements are identified, return an empty line.
+If no valid requirements are identified, return an empty list.
 
 # Input text
 

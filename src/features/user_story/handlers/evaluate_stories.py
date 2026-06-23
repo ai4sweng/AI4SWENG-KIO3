@@ -1,11 +1,11 @@
 import asyncio
-import json
 import re
 from typing import Any
 
 from loguru import logger
 
 from src.core.exceptions.base import ValidationException
+from src.features.user_story import structured_output
 from src.features.user_story.models import UserStory
 from src.features.user_story.prompt import (
     EVALUATE_USER_STORIES_TEMPLATE,
@@ -132,9 +132,12 @@ class EvaluateUserStoriesHandler:
 
     async def _evaluate_qus(self, user_story: str) -> dict[str, bool]:
         prompt = QUS_USER_STORY_TEMPLATE.format(user_story=user_story)
-        response = await self.llm.generate(prompt)
         try:
-            return json.loads(response.strip())
-        except json.JSONDecodeError:
-            logger.warning("QUS response could not be parsed as JSON: {}", response)
+            result = await self.llm.generate_structured(
+                prompt, structured_output.QUSEvaluation
+            )
+            return result.model_dump()
+        except Exception:
+            # Keep one bad story from breaking the whole batch evaluation.
+            logger.warning("QUS evaluation failed for user story: {}", user_story)
             return {criterion: False for criterion in _QUS_CRITERIA}

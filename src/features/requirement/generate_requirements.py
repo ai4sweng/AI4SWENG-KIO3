@@ -1,5 +1,5 @@
 from src.core.schemas import UseCasesType
-from src.features.requirement import prompts
+from src.features.requirement import prompts, structured_output
 from src.features.requirement.models import Requirement
 from src.services.interfaces import ILLM, IRequirementRepository
 
@@ -19,12 +19,14 @@ class GenerateRequirementsHandler:
         # TODO. There should be previous verification that checks... \
         # ... the context is valid for the prompt use case
         prompt = prompts.render(prompts.TEMPLATES[domain], text=text, **(context or {}))
-        llm_response = await self.llm.generate(prompt)
+        llm_response = await self.llm.generate_structured(
+            prompt, structured_output.GeneratedRequirements
+        )
 
         requirements = [
-            Requirement(text=line.strip())
-            for line in llm_response.splitlines()
-            if line.strip()
+            Requirement(text=req.strip())
+            for req in llm_response.requirements
+            if req.strip()
         ]
 
         return await self.requirement_repo.save(requirements)

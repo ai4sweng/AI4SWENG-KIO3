@@ -1,5 +1,3 @@
-import json
-
 from loguru import logger
 
 from src.features.user_story import prompts, structured_output
@@ -15,10 +13,11 @@ class GenerateUserStoriesHandler:
 
     async def handle(self, text: str) -> list[UserStory]:
         prompt = GENERATE_USER_STORIES_TEMPLATE.format(text=text)
-        llm_response = await self.llm.generate(prompt)
+        llm_response = await self.llm.generate_structured(
+            prompt, structured_output.GeneratedUserStories
+        )
 
-        json_list = json.loads(llm_response)
-        user_stories = [UserStory(text=us) for us in json_list]
+        user_stories = [UserStory(text=us) for us in llm_response.user_stories]
         user_stories = await self.user_story_repo.save(user_stories)
 
         return user_stories

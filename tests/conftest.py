@@ -22,6 +22,14 @@ class MockLLM:
         prompt: str,
         response_format: type[T],
     ) -> T:
+        # Serve whichever structured schema the caller asked for: user-story
+        # generation (GeneratedUserStories) or acceptance criteria.
+        if "user_stories" in response_format.model_fields:
+            return response_format(
+                user_stories=[
+                    "As a user, I want to log in so that I can access my account."
+                ]
+            )
         return response_format(
             user_story="As a user, I want to log in so that I can access my account.",
             criteria=[

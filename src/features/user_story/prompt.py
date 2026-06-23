@@ -1,7 +1,7 @@
 GENERATE_USER_STORIES_TEMPLATE = """You're an expert software developer.
 
 # Objective
-Your objective is to generate one or more user stories starting from a text.
+Your objective is to generate a set of complete user stories starting from a text.
 
 
 # User Story

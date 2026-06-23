@@ -9,17 +9,20 @@
 # =============================================================================
 
 import pytest
+from pydantic import BaseModel
 
 from src.features.requirement.generate_requirements import GenerateRequirementsHandler
 from src.features.requirement.models import Requirement
 
 
 class _MockLLM:
-    def __init__(self, response: str) -> None:
-        self._response = response
+    def __init__(self, requirements: list[str]) -> None:
+        self._requirements = requirements
 
-    async def generate(self, prompt: str) -> str:
-        return self._response
+    async def generate_structured[T: BaseModel](
+        self, prompt: str, response_format: type[T]
+    ) -> T:
+        return response_format(requirements=self._requirements)
 
 
 class _SpyRepo:
@@ -34,8 +37,8 @@ class _SpyRepo:
 
 
 @pytest.mark.asyncio
-async def test_handle_returns_one_requirement_per_nonempty_line() -> None:
-    llm = _MockLLM("REQ-001: First requirement.\nREQ-002: Second requirement.")
+async def test_handle_returns_one_requirement_per_item() -> None:
+    llm = _MockLLM(["REQ-001: First requirement.", "REQ-002: Second requirement."])
     handler = GenerateRequirementsHandler(llm, _SpyRepo())
 
     result = await handler.handle("some text", domain="base")
@@ -47,8 +50,8 @@ async def test_handle_returns_one_requirement_per_nonempty_line() -> None:
 
 
 @pytest.mark.asyncio
-async def test_handle_ignores_empty_lines() -> None:
-    llm = _MockLLM("REQ-001: First.\n\nREQ-002: Second.\n\n")
+async def test_handle_ignores_empty_items() -> None:
+    llm = _MockLLM(["REQ-001: First.", "", "REQ-002: Second.", ""])
     handler = GenerateRequirementsHandler(llm, _SpyRepo())
 
     result = await handler.handle("text", domain="base")
@@ -57,8 +60,8 @@ async def test_handle_ignores_empty_lines() -> None:
 
 
 @pytest.mark.asyncio
-async def test_handle_strips_whitespace_from_each_line() -> None:
-    llm = _MockLLM("  REQ-001: Padded.  \n  REQ-002: Also padded.  ")
+async def test_handle_strips_whitespace_from_each_item() -> None:
+    llm = _MockLLM(["  REQ-001: Padded.  ", "  REQ-002: Also padded.  "])
     handler = GenerateRequirementsHandler(llm, _SpyRepo())
 
     result = await handler.handle("text", domain="base")
@@ -68,8 +71,8 @@ async def test_handle_strips_whitespace_from_each_line() -> None:
 
 
 @pytest.mark.asyncio
-async def test_handle_returns_empty_list_when_llm_returns_empty_string() -> None:
-    llm = _MockLLM("")
+async def test_handle_returns_empty_list_when_llm_returns_no_requirements() -> None:
+    llm = _MockLLM([])
     handler = GenerateRequirementsHandler(llm, _SpyRepo())
 
     result = await handler.handle("text", domain="base")
@@ -78,8 +81,8 @@ async def test_handle_returns_empty_list_when_llm_returns_empty_string() -> None
 
 
 @pytest.mark.asyncio
-async def test_handle_returns_empty_list_when_llm_returns_only_whitespace() -> None:
-    llm = _MockLLM("   \n\n   \n")
+async def test_handle_returns_empty_list_when_items_are_only_whitespace() -> None:
+    llm = _MockLLM(["   ", "", "  "])
     handler = GenerateRequirementsHandler(llm, _SpyRepo())
 
     result = await handler.handle("text", domain="base")
@@ -88,8 +91,8 @@ async def test_handle_returns_empty_list_when_llm_returns_only_whitespace() -> N
 
 
 @pytest.mark.asyncio
-async def test_handle_single_line_response_produces_one_requirement() -> None:
-    llm = _MockLLM("REQ-001: Only one requirement.")
+async def test_handle_single_item_response_produces_one_requirement() -> None:
+    llm = _MockLLM(["REQ-001: Only one requirement."])
     handler = GenerateRequirementsHandler(llm, _SpyRepo())
 
     result = await handler.handle("text", domain="base")
@@ -101,7 +104,7 @@ async def test_handle_single_line_response_produces_one_requirement() -> None:
 @pytest.mark.asyncio
 async def test_handle_persists_parsed_requirements_through_repository() -> None:
     """Parsed requirements are saved via the repository, and its result is returned."""
-    llm = _MockLLM("REQ-001: First.\nREQ-002: Second.")
+    llm = _MockLLM(["REQ-001: First.", "REQ-002: Second."])
     repo = _SpyRepo()
     handler = GenerateRequirementsHandler(llm, repo)
 
@@ -123,9 +126,11 @@ async def test_handle_fpga_domain_passes_context_to_prompt(
     captured_prompts: list[str] = []
 
     class _CapturingLLM:
-        async def generate(self, prompt: str) -> str:
+        async def generate_structured[T: BaseModel](
+            self, prompt: str, response_format: type[T]
+        ) -> T:
             captured_prompts.append(prompt)
-            return "REQ-001: Captured."
+            return response_format(requirements=["REQ-001: Captured."])
 
     handler = GenerateRequirementsHandler(_CapturingLLM(), _SpyRepo())
 
