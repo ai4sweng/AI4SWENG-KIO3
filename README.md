@@ -141,3 +141,14 @@ Standard structure:
 Additional files are allowed where necessary.
 
 Different implementations architecture are allowed inside the single modules in order to maximize development flexibility.
+
+## AI agent guidance
+
+[`AGENTS.md`](AGENTS.md) holds the guidance for AI coding agents (commands,
+architecture, conventions) and is the single source of truth, following the
+cross-tool `AGENTS.md` convention. `CLAUDE.md` is a symlink to it for Claude Code
+compatibility, so both files always stay in sync — edit `AGENTS.md` only.
+
+Note: the symlink relies on filesystem symlink support. On Windows, enable
+`git config core.symlinks true` (and Developer Mode) before cloning, otherwise
+`CLAUDE.md` will appear as a plain text file containing the link target.
