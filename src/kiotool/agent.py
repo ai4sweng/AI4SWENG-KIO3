@@ -12,6 +12,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from src.core.config import read_config
 from src.services.interfaces import (
     ILLMFactory,
+    INFRequirementRepository,
     IRequirementRepository,
     ISession,
     IUserStoryRepository,
@@ -29,6 +30,7 @@ class ToolDependencies:
     llm_factory: ILLMFactory
     user_story_repo: IUserStoryRepository
     requirement_repo: IRequirementRepository
+    nf_requirement_repo: INFRequirementRepository
 
 
 class Tool(BaseModel):

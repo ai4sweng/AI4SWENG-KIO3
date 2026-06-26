@@ -1,5 +1,13 @@
 from loguru import logger
 
+from src.core.dependencies import (
+    LLMFactoryDep,
+    NFRequirementRepositoryDep,
+    RequirementRepositoryDep,
+    SessionDep,
+    UserStoryRepositoryDep,
+)
+from src.core.schemas import KioRequest, KioResponse
 from src.kiotool.agent import (
     _TOOL_REGISTRY,
     TOOL_MAP,
@@ -7,13 +15,6 @@ from src.kiotool.agent import (
     get_plan_agent,
 )
 from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
-from src.core.dependencies import (
-    LLMFactoryDep,
-    RequirementRepositoryDep,
-    SessionDep,
-    UserStoryRepositoryDep,
-)
-from src.core.schemas import KioRequest, KioResponse
 
 
 class AgentController:
@@ -23,11 +24,13 @@ class AgentController:
         llm_factory: LLMFactoryDep,
         user_story_repo: UserStoryRepositoryDep,
         requirement_repo: RequirementRepositoryDep,
+        nf_requirement_repo: NFRequirementRepositoryDep,
     ) -> None:
         self.session = session
         self.llm_factory = llm_factory
         self.user_story_repo = user_story_repo
         self.requirement_repo = requirement_repo
+        self.nf_requirement_repo = nf_requirement_repo
 
     async def post_execute(
         self,
@@ -39,6 +42,7 @@ class AgentController:
             self.llm_factory,
             self.user_story_repo,
             self.requirement_repo,
+            self.nf_requirement_repo,
         )
         session_id = self.session.init_session()
         self._unpack_into_session(request, session_id)
@@ -65,6 +69,8 @@ class AgentController:
                     execution_result.acceptance_criteria = tool_result
                 case "generate_requirements":
                     execution_result.requirements = tool_result
+                case "generate_nf_requirements":
+                    execution_result.nf_requirements = tool_result
                 case _:
                     pass
 
@@ -72,7 +78,7 @@ class AgentController:
 
     async def post_plan(self, request: KioRequest[AgentExecutionIn]) -> list[str]:
         agent = get_plan_agent()  # ensures all feature tools are discovered
-        logger.info('\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY]))
+        logger.info("\n".join([f"{t.name}: {t.description}" for t in _TOOL_REGISTRY]))
         prompt = request.payload.prompt
         result = await agent.run(prompt)
         return result.output  # type: ignore

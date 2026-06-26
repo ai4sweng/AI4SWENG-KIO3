@@ -2,6 +2,7 @@ from typing import Protocol, Type, TypeVar
 
 from pydantic import BaseModel
 
+from src.features.nf_requirement.models import NFRequirement
 from src.features.requirement.models import Requirement
 from src.features.user_story.models import UserStory
 
@@ -33,3 +34,9 @@ class IUserStoryRepository(Protocol):
 
 class IRequirementRepository(Protocol):
     async def save(self, requirements: list[Requirement]) -> list[Requirement]: ...
+
+
+class INFRequirementRepository(Protocol):
+    async def save(
+        self, nf_requirements: list[NFRequirement]
+    ) -> list[NFRequirement]: ...
