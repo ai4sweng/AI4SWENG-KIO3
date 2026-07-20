@@ -1,8 +1,9 @@
-from src.kiotool import ToolDependencies, kiotool
 from src.features.requirement.generate_requirements import GenerateRequirementsHandler
 from src.features.requirement.models import Requirement
-from src.features.requirement.schemas import RequirementsOut, RequirementOut
+from src.features.requirement.refine_requirements import RefineRequirementsHandler
+from src.features.requirement.schemas import RequirementOut, RequirementsOut
 from src.features.user_story.models import UserStory
+from src.kiotool import ToolDependencies, kiotool
 
 
 @kiotool(
@@ -38,13 +39,11 @@ async def generate_requirements(
 
 @kiotool(
     name="retrieve_functional_requirements",
-    description="""Retrieve the functional requirements already generated in the current session.
+    description="""Get the functional requirements already generated in the current session.
 
     # Important
-    This tool does NOT generate anything: it only returns the functional
-    requirements produced earlier in the current execution (e.g. by
-    `generate_requirements`). If no requirements have been generated yet,
-    it returns an empty list.
+    This tool only returns the functional requirements produced earlier in the current execution.
+    If no requirements have been generated yet, it returns an empty list.
     """,
 )
 async def retrieve_functional_requirements(
@@ -56,3 +55,30 @@ async def retrieve_functional_requirements(
     return RequirementsOut(
         requirements=[RequirementOut.model_validate(req) for req in requirements]
     )
+
+
+@kiotool(
+    name="refine_functional_requirements",
+    description="""Refine (update or delete) functional requirements already generated.
+
+    # Important
+    Use this tool when the user wants to modify, reword, correct, or remove existing functional requirements.
+    It does NOT create new requirements: it applies the user's instructions to the requirements produced earlier in the current execution.
+
+    Returns: The resulting set of functional requirements after the refinement.
+    """,
+)
+async def refine_functional_requirements(
+    deps: ToolDependencies,
+    session_id: str,
+) -> RequirementsOut:
+    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    handler = RefineRequirementsHandler(llm, deps.requirement_repo)
+
+    instruction = deps.session.get_value(session_id, "text", str)
+    requirements = deps.session.get_value(session_id, "requirements", list[Requirement])
+
+    refined = await handler.handle(instruction, requirements)
+    deps.session.store_value(session_id, "requirements", refined)
+
+    return RequirementsOut(requirements=[RequirementOut.model_validate(req) for req in refined])
