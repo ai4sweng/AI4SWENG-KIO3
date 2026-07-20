@@ -75,7 +75,9 @@ class AgentController:
                     | "refine_functional_requirements"
                 ):
                     execution_result.requirements = tool_result
-                case "generate_nf_requirements":
+                case (
+                    "generate_nf_requirements" | "retrieve_non_functional_requirements"
+                ):
                     execution_result.nf_requirements = tool_result
                 case _:
                     pass
@@ -95,10 +97,11 @@ class AgentController:
         request: KioRequest[AgentExecutionIn],
         session_id: str,
     ) -> None:
-        # Just in case retrieve_functional_requirements is called before generate_requirements
+        # Just in case a retrieve tool is called before its generate counterpart
         # TODO: this runs on every request and would wipe state from a reused session.
         # When sessions become persistent across requests, seed only on session creation
         self.session.store_value(session_id, "requirements", [])
+        self.session.store_value(session_id, "nf_requirements", [])
 
         if request.payload.text is not None:
             self.session.store_value(session_id, "text", request.payload.text)

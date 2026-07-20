@@ -1,8 +1,9 @@
 from src.features.nf_requirement.generate_nf_requirements import (
     GenerateNFRequirementsHandler,
 )
+from src.features.nf_requirement.models import NFRequirement
 from src.features.nf_requirement.schemas import (
-    GenerateNFRequirementsOut,
+    NFRequirementsOut,
     NFRequirementOut,
 )
 from src.kiotool import ToolDependencies, kiotool
@@ -22,7 +23,7 @@ from src.kiotool import ToolDependencies, kiotool
 async def generate_nf_requirements(
     deps: ToolDependencies,
     session_id: str,
-) -> GenerateNFRequirementsOut:
+) -> NFRequirementsOut:
     llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
     handler = GenerateNFRequirementsHandler(llm, deps.nf_requirement_repo)
 
@@ -31,7 +32,33 @@ async def generate_nf_requirements(
     nf_requirements = await handler.handle(text)
     deps.session.store_value(session_id, "nf_requirements", nf_requirements)
 
-    return GenerateNFRequirementsOut(
+    return NFRequirementsOut(
+        nf_requirements=[
+            NFRequirementOut.model_validate(req) for req in nf_requirements
+        ]
+    )
+
+
+@kiotool(
+    name="retrieve_non_functional_requirements",
+    description="""Get the non-functional requirements (NFRs) already generated in the current session.
+
+    # Important
+    This tool only returns the performance NFRs produced earlier in the current
+    execution (e.g. by `generate_nf_requirements`). It does NOT generate anything,
+    and it does not return functional requirements. If no NFRs have been generated
+    yet, it returns an empty list.
+    """,
+)
+async def retrieve_non_functional_requirements(
+    deps: ToolDependencies,
+    session_id: str,
+) -> NFRequirementsOut:
+    nf_requirements = deps.session.get_value(
+        session_id, "nf_requirements", list[NFRequirement]
+    )
+
+    return NFRequirementsOut(
         nf_requirements=[
             NFRequirementOut.model_validate(req) for req in nf_requirements
         ]

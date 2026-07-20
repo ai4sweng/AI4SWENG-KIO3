@@ -7,7 +7,7 @@ from src.features.nf_requirement.generate_nf_requirements import (
 )
 from src.features.nf_requirement.schemas import (
     GenerateNFRequirementsIn,
-    GenerateNFRequirementsOut,
+    NFRequirementsOut,
     NFRequirementOut,
 )
 
@@ -24,7 +24,7 @@ class NFRequirementController:
     async def post_generate_nf_requirements(
         self,
         request: KioRequest[GenerateNFRequirementsIn],
-    ) -> KioResponse[GenerateNFRequirementsOut]:
+    ) -> KioResponse[NFRequirementsOut]:
         logger.trace("generating non-functional requirements")
         payload = request.payload
 
@@ -37,5 +37,5 @@ class NFRequirementController:
             NFRequirementOut.model_validate(req) for req in nf_requirements
         ]
 
-        data = GenerateNFRequirementsOut(nf_requirements=nf_requirements_out)
+        data = NFRequirementsOut(nf_requirements=nf_requirements_out)
         return KioResponse(data=data)
