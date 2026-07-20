@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 
 from src.features.nf_requirement.schemas import GenerateNFRequirementsOut
-from src.features.requirement.schemas import GenerateRequirementsOut
+from src.features.requirement.schemas import RequirementsOut
 from src.features.user_story.schemas import (
     EvaluateUserStoriesAggregateOut,
     GenerateAcceptanceCriteriaAggregateOut,
@@ -20,5 +20,5 @@ class AgentExecutionOut(BaseModel):
     user_stories: GenerateUserStoriesOut | None = None
     evaluation: EvaluateUserStoriesAggregateOut | None = None
     acceptance_criteria: GenerateAcceptanceCriteriaAggregateOut | None = None
-    requirements: GenerateRequirementsOut | None = None
+    requirements: RequirementsOut | None = None
     nf_requirements: GenerateNFRequirementsOut | None = None

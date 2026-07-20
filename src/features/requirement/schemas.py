@@ -15,5 +15,5 @@ class GenerateRequirementsIn(BaseModel):
     use_case: UseCasesType = "fpga"
 
 
-class GenerateRequirementsOut(BaseModel):
+class RequirementsOut(BaseModel):
     requirements: list[RequirementOut]

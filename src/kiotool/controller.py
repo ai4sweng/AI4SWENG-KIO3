@@ -58,7 +58,9 @@ class AgentController:
 
         for tool_name in plan:
             tool = TOOL_MAP[tool_name]  # type: ignore
+            logger.debug(f"executing tool: {tool_name}")
             tool_result = await tool.fn(deps, session_id)
+            logger.debug(f"tool executed: {tool_name}")
 
             match tool_name:
                 case "generate_user_stories":
@@ -67,13 +69,14 @@ class AgentController:
                     execution_result.evaluation = tool_result
                 case "generate_acceptance_criteria":
                     execution_result.acceptance_criteria = tool_result
-                case "generate_requirements":
+                case "generate_requirements" | "retrieve_functional_requirements":
                     execution_result.requirements = tool_result
                 case "generate_nf_requirements":
                     execution_result.nf_requirements = tool_result
                 case _:
                     pass
 
+        logger.info(f"agent execution finished, executed plan: {plan}")
         return KioResponse(data=execution_result)
 
     async def post_plan(self, request: KioRequest[AgentExecutionIn]) -> list[str]:
@@ -88,6 +91,11 @@ class AgentController:
         request: KioRequest[AgentExecutionIn],
         session_id: str,
     ) -> None:
+        # Just in case retrieve_functional_requirements is called before generate_requirements
+        # TODO: this runs on every request and would wipe state from a reused session.
+        # When sessions become persistent across requests, seed only on session creation
+        self.session.store_value(session_id, "requirements", [])
+
         if request.payload.text is not None:
             self.session.store_value(session_id, "text", request.payload.text)
 
