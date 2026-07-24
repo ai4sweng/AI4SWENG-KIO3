@@ -1,5 +1,5 @@
 from loguru import logger
-from sqlalchemy import insert
+from sqlalchemy import delete, insert, update
 
 from src.core.database import AsyncSessionDep
 from src.features.nf_requirement.models import NFRequirement
@@ -22,3 +22,22 @@ class NFRequirementRepository(INFRequirementRepository):
         await self.session.flush()
 
         return list(result.scalars().all())
+
+    async def update(self, nf_requirement_id: int, data: dict) -> NFRequirement | None:
+        logger.debug("updating nf requirement {}", nf_requirement_id)
+        query = (
+            update(NFRequirement)
+            .where(NFRequirement.id == nf_requirement_id)
+            .values(**data)
+            .returning(NFRequirement)
+        )
+        result = await self.session.execute(query)
+        await self.session.flush()
+        return result.scalars().first()
+
+    async def delete(self, nf_requirement_id: int) -> bool:
+        logger.debug("deleting nf requirement {}", nf_requirement_id)
+        query = delete(NFRequirement).where(NFRequirement.id == nf_requirement_id)
+        result = await self.session.execute(query)
+        await self.session.flush()
+        return result.rowcount > 0
