@@ -105,7 +105,9 @@ async def refine_functional_requirements(
     requirement tool), then call this tool.
 
     This tool does NOT create new functional requirements: it only derives the acceptance
-    criteria of the ones produced earlier in the current execution.
+    criteria of the ones produced earlier in the current execution. It is also NOT for
+    user stories: to derive acceptance criteria for user stories, use
+    `generate_user_story_acceptance_criteria` instead.
 
     Returns: Each functional requirement together with its acceptance criteria.
     """,

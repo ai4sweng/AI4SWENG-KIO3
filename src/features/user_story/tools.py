@@ -34,7 +34,7 @@ async def generate_user_stories(
 
 
 @kiotool(
-    name="generate_acceptance_criteria",
+    name="generate_user_story_acceptance_criteria",
     description="""Generate acceptance criteria for a set of existing user stories.
     Acceptance criteria are always tied to a specific user story, so the user stories
     must already exist before this tool is called. If no user stories have been generated
@@ -42,10 +42,13 @@ async def generate_user_stories(
 
     By default, generate acceptance criteria immediately after generating user stories,
     in the same workflow. Only skip this step if the user explicitly asks you not to
-    generate acceptance criteria
+    generate acceptance criteria.
+
+    This tool is NOT for functional requirements: to derive acceptance criteria for
+    functional requirements, use `generate_requirements_acceptance_criteria` instead.
     """,
 )
-async def generate_acceptance_criteria(
+async def generate_user_story_acceptance_criteria(
     deps: ToolDependencies,
     session_id: str,
 ) -> GenerateAcceptanceCriteriaAggregateOut:
