@@ -1,7 +1,15 @@
+from src.features.requirement.generate_acceptance_criteria import (
+    GenerateAcceptanceCriteriaHandler,
+)
 from src.features.requirement.generate_requirements import GenerateRequirementsHandler
 from src.features.requirement.models import Requirement
 from src.features.requirement.refine_requirements import RefineRequirementsHandler
-from src.features.requirement.schemas import RequirementOut, RequirementsOut
+from src.features.requirement.schemas import (
+    AcceptanceCriteriaForRequirementOut,
+    GenerateRequirementsAcceptanceCriteriaAggregateOut,
+    RequirementOut,
+    RequirementsOut,
+)
 from src.features.user_story.models import UserStory
 from src.kiotool import ToolDependencies, kiotool
 
@@ -81,4 +89,59 @@ async def refine_functional_requirements(
     refined = await handler.handle(instruction, requirements)
     deps.session.store_value(session_id, "requirements", refined)
 
-    return RequirementsOut(requirements=[RequirementOut.model_validate(req) for req in refined])
+    return RequirementsOut(
+        requirements=[RequirementOut.model_validate(req) for req in refined]
+    )
+
+
+@kiotool(
+    name="generate_requirements_acceptance_criteria",
+    description="""Generate acceptance criteria for the functional requirements already generated.
+
+    # Important
+    Acceptance criteria are always tied to a specific functional requirement, so the
+    requirements must already exist before this tool is called. If no functional
+    requirements have been generated yet, generate them first (with the functional
+    requirement tool), then call this tool.
+
+    This tool does NOT create new functional requirements: it only derives the acceptance
+    criteria of the ones produced earlier in the current execution.
+
+    Returns: Each functional requirement together with its acceptance criteria.
+    """,
+)
+async def generate_requirements_acceptance_criteria(
+    deps: ToolDependencies,
+    session_id: str,
+) -> GenerateRequirementsAcceptanceCriteriaAggregateOut:
+    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    handler = GenerateAcceptanceCriteriaHandler(llm, deps.requirement_repo)
+
+    requirements = deps.session.get_value(session_id, "requirements", list[Requirement])
+
+    # Use the source text (when supplied in the payload) as the prompt's `task`
+    # context so criteria are scoped to the described work.
+    try:
+        text = deps.session.get_value(session_id, "text", str)
+        context = {"task": text}
+    except KeyError:
+        context = None
+
+    results: list[AcceptanceCriteriaForRequirementOut] = []
+    updated_requirements: list[Requirement] = []
+    for requirement in requirements:
+        updated = await handler.handle(requirement, context)
+        if updated is None:
+            continue
+        updated_requirements.append(updated)
+        results.append(
+            AcceptanceCriteriaForRequirementOut(
+                requirement=RequirementOut.model_validate(updated),
+                acceptance_criteria=updated.acceptance_criteria or [],
+            )
+        )
+
+    # Keep the session in sync so later tools see the enriched requirements.
+    deps.session.store_value(session_id, "requirements", updated_requirements)
+
+    return GenerateRequirementsAcceptanceCriteriaAggregateOut(results=results)

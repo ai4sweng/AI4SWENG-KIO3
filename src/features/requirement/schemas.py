@@ -17,3 +17,12 @@ class GenerateRequirementsIn(BaseModel):
 
 class RequirementsOut(BaseModel):
     requirements: list[RequirementOut]
+
+
+class AcceptanceCriteriaForRequirementOut(BaseModel):
+    requirement: RequirementOut
+    acceptance_criteria: list[str]
+
+
+class GenerateRequirementsAcceptanceCriteriaAggregateOut(BaseModel):
+    results: list[AcceptanceCriteriaForRequirementOut]
