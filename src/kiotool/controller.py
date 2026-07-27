@@ -75,6 +75,8 @@ class AgentController:
                     | "refine_functional_requirements"
                 ):
                     execution_result.requirements = tool_result
+                case "generate_requirements_acceptance_criteria":
+                    execution_result.requirements_acceptance_criteria = tool_result
                 case (
                     "generate_nf_requirements"
                     | "retrieve_non_functional_requirements"
