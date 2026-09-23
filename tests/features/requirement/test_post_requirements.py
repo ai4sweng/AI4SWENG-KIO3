@@ -12,6 +12,19 @@ from fastapi.testclient import TestClient
 
 from main import app
 
+_STRUCTURED_FIELDS = (
+    "title",
+    "description",
+    "goal",
+    "stakeholders",
+    "preconditions",
+    "postconditions",
+    "expected_behavior",
+    "trigger",
+    "inputs",
+    "outputs",
+)
+
 _VALID_PAYLOAD = {
     "payload": {
         "text": "Design a vector adder accelerator.",
@@ -33,9 +46,11 @@ def test_post_requirements_fpga_returns_201_with_requirements(
     requirements = body["data"]["requirements"]
     assert len(requirements) == 2
     assert requirements[0]["id"] == 1
-    assert "REQ-001" in requirements[0]["text"]
+    assert requirements[0]["ref"] == "SW-FUNC-001"
+    assert "vector addition" in requirements[0]["description"]
     assert requirements[1]["id"] == 2
-    assert "REQ-002" in requirements[1]["text"]
+    assert requirements[1]["ref"] == "SW-FUNC-002"
+    assert "10 ns" in requirements[1]["description"]
 
 
 def test_post_requirements_base_use_case_returns_201(client: TestClient) -> None:
@@ -78,10 +93,12 @@ def test_post_requirements_response_shape(client: TestClient) -> None:
     assert "data" in body
     assert "requirements" in body["data"]
     for req in body["data"]["requirements"]:
-        assert "id" in req
-        assert "text" in req
         assert isinstance(req["id"], int)
-        assert isinstance(req["text"], str)
+        assert isinstance(req["ref"], str)
+        for field in _STRUCTURED_FIELDS:
+            assert isinstance(req[field], str), field
+        assert req["extra"] == {}
+        assert "text" not in req
 
 
 def test_post_requirements_missing_text_returns_422(client: TestClient) -> None:

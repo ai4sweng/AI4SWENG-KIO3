@@ -1,12 +1,26 @@
-from pydantic import BaseModel, ConfigDict
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.schemas import LLMParameters, UseCasesType
 
 
 class RequirementOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
     id: int
-    text: str
+    ref: str
+    title: str
+    description: str
+    goal: str
+    stakeholders: str
+    preconditions: str
+    postconditions: str
+    expected_behavior: str
+    trigger: str
+    inputs: str
+    outputs: str
+    extra: dict[str, Any] = Field(default_factory=dict)
 
 
 class GenerateRequirementsIn(BaseModel):

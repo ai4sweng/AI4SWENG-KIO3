@@ -24,9 +24,8 @@ class GenerateRequirementsHandler:
         )
 
         requirements = [
-            Requirement(text=req.strip())
+            Requirement(**req.model_dump(), text=req.description, extra={})
             for req in llm_response.requirements
-            if req.strip()
         ]
 
         return await self.requirement_repo.save(requirements)

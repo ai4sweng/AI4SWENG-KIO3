@@ -17,10 +17,19 @@ from src.features.requirement.models import Requirement
 from src.services.interfaces import ILLM
 from src.services.llm_factory import LLMFactory
 from src.services.repositories.requirement_repository import RequirementRepository
+from tests.features.requirement.factories import make_generated_requirement
 
 _MOCK_REQUIREMENTS = [
-    "REQ-001: The system shall perform vector addition on input arrays.",
-    "REQ-002: The system shall operate within a 10 ns clock period.",
+    make_generated_requirement(
+        ref="SW-FUNC-001",
+        title="Perform vector addition",
+        description="The system shall perform vector addition on input arrays.",
+    ),
+    make_generated_requirement(
+        ref="SW-FUNC-002",
+        title="Meet clock period",
+        description="The system shall operate within a 10 ns clock period.",
+    ),
 ]
 
 
@@ -38,10 +47,9 @@ class _MockLLMFactory:
 
 class _MockRequirementRepository:
     async def save(self, requirements: list[Requirement]) -> list[Requirement]:
-        return [
-            Requirement(id=idx + 1, text=req.text)
-            for idx, req in enumerate(requirements)
-        ]
+        for idx, req in enumerate(requirements):
+            req.id = idx + 1
+        return requirements
 
 
 def _mock_auth() -> None:
