@@ -1,0 +1,98 @@
+# kio3 · KIO3 from the terminal
+
+`kio3` starts KIO3 and gives you a prompt. Type a request in plain English; the
+screen then shows, live, what the agent does with it (the plan it chose, each
+tool running, the session filling up, every LLM call, the evaluation matrix)
+and, when it is done, the outputs.
+
+```
+kio3 › Generate user stories for an app that lets people book gym classes
+```
+
+## Setup (once)
+
+```bash
+uv sync
+cp .env.template .env        # set OPENAI_API_KEY
+```
+
+Docker must be running: `kio3` starts PostgreSQL in a container if it is not
+already reachable.
+
+## Start
+
+```bash
+uv run kio3
+```
+
+It checks the configuration, starts PostgreSQL (Docker), applies the database
+migrations, starts the KIO3 service with tracing on (log in `.kio3/server.log`),
+warms up the planner, and opens the prompt. Quitting (`/quit` or Ctrl-D) stops
+the service; PostgreSQL keeps running for next time.
+
+Use a full-screen terminal with a large font, at least 100×30 characters.
+
+## At the prompt
+
+Anything that does not start with `/` is a request, sent to `POST /agent/`.
+Unless you attach a text, the request itself is also the text the tools work
+on, so a request can simply describe what you want and for what:
+
+```
+Generate user stories for an app that lets people book gym classes
+Write the performance requirements for a web shop that must survive Black Friday
+Evaluate the quality of the provided user stories
+Book me a train ticket to Brussels            ← out of scope: the planner declines
+```
+
+| Command | Effect |
+|---|---|
+| `/text` | attach an input text: paste it, then a line with only `.` |
+| `/load FILE` | attach an input text from a file |
+| `/stories FILE` | attach user stories (one per line, or a JSON list) for requests like "evaluate the provided user stories" |
+| `/clear` | detach the text and the stories |
+| `/plan REQUEST` | only ask the planner which tools it would use; nothing runs |
+| `/tools` | what KIO3 can do, and how a request is handled |
+| `/last` | browse the outputs of the last request again |
+| `/save [FILE]` | save the last request, its plan and its outputs as JSON |
+| `/help`, `/quit` | |
+
+The prompt has history (↑) and line editing.
+
+## While a request runs, and after
+
+| Screen | Keys |
+|---|---|
+| live view | Enter/q once it has completed · Ctrl-C stops following it |
+| outputs, one page per output | ↑ ↓ PgUp PgDn scroll · ← → pages · Enter next page · q back to the prompt |
+
+PgDn/PgUp scroll and then turn the page, so presentation clickers work.
+
+## Offline fallback: record and replay
+
+Every session is recorded in `.kio3/recordings/`. To show a recorded session
+without network, OpenAI or KIO3:
+
+```bash
+uv run kio3 --replay                 # the most recent session
+uv run kio3 --replay FILE --speed 2
+```
+
+Each Enter sends the next recorded request, which is shown with the original
+timing and outputs. Rehearse once on the presentation laptop and keep that
+recording.
+
+## Other options
+
+| Option | Effect |
+|---|---|
+| `--url URL` | use a KIO3 that is already running (it needs `DEMO_TRACE=true`) instead of starting one |
+| `--port N` | port for the KIO3 started by `kio3` (default: a free one) |
+| `--no-record` | do not record the session |
+
+## Notes
+
+- Acceptance criteria are looked up by database id, so they are generated for
+  stories KIO3 created itself, not for stories attached with `/stories`.
+- Evaluation compares the stories with the text paragraph by paragraph: attach
+  the source text (`/load`) when evaluating your own stories.

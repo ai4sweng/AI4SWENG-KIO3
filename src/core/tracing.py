@@ -21,6 +21,7 @@ __all__ = [
     "describe",
     "emit",
     "llm_call",
+    "run_scope",
     "subscription",
     "to_jsonable",
     "tool_scope",
@@ -30,6 +31,7 @@ TraceEvent = dict[str, Any]
 
 _subscribers: dict[asyncio.Queue[TraceEvent], asyncio.AbstractEventLoop] = {}
 _current_tool: ContextVar[str | None] = ContextVar("current_tool", default=None)
+_current_run: ContextVar[str | None] = ContextVar("current_run", default=None)
 _llm_call_ids = itertools.count(1)
 
 
@@ -41,6 +43,7 @@ def emit(event: str, **data: Any) -> None:
     record: TraceEvent = {
         "event": event,
         "ts": time.time(),
+        "run": _current_run.get(),
         "tool": _current_tool.get(),
         **data,
     }
@@ -58,6 +61,17 @@ def subscription() -> Iterator[asyncio.Queue[TraceEvent]]:
         yield queue
     finally:
         _subscribers.pop(queue, None)
+
+
+@contextmanager
+def run_scope(run_id: str) -> Iterator[None]:
+    """Tag the events emitted inside the context with ``run_id``, so that a
+    subscriber can tell concurrent agent runs apart."""
+    token = _current_run.set(run_id)
+    try:
+        yield
+    finally:
+        _current_run.reset(token)
 
 
 @contextmanager

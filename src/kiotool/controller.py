@@ -49,11 +49,25 @@ class AgentController:
             self.nf_requirement_repo,
         )
         session_id = self.session.init_session()
-        tracing.emit("run_start", session_id=session_id, prompt=request.payload.prompt)
-        self._unpack_into_session(request, session_id)
+        with tracing.run_scope(session_id):
+            tracing.emit(
+                "run_start", session_id=session_id, prompt=request.payload.prompt
+            )
+            self._unpack_into_session(request, session_id)
+            execution_result = await self._plan_and_execute(
+                request.payload.prompt, deps, session_id
+            )
+            tracing.emit("run_end", session_id=session_id)
 
+        return KioResponse(data=execution_result)
+
+    async def _plan_and_execute(
+        self,
+        prompt: str,
+        deps: ToolDependencies,
+        session_id: str,
+    ) -> AgentExecutionOut:
         # plan
-        prompt = request.payload.prompt
         tracing.emit("plan_start", model=PLANNER_MODEL)
         started = time.perf_counter()
         result = await get_plan_agent().run(prompt)
@@ -97,8 +111,7 @@ class AgentController:
                 case _:
                     pass
 
-        tracing.emit("run_end", session_id=session_id)
-        return KioResponse(data=execution_result)
+        return execution_result
 
     async def post_plan(self, request: KioRequest[AgentExecutionIn]) -> list[str]:
         agent = get_plan_agent()  # ensures all feature tools are discovered

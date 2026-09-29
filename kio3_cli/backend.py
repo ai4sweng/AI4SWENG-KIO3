@@ -1,15 +1,15 @@
-"""Talks to KIO3 (live) or replays a recorded show (offline).
+"""Talks to KIO3 (live) or replays a recorded session (offline).
 
-Every live call is appended to a JSONL recording, labelled by scene, with the
-trace events and their timing. Replaying that file reproduces the same screens
-without network, server or LLM: the fallback for a venue without connectivity.
+Every live call is appended to a JSONL recording, with the trace events and
+their timing. Replaying that file reproduces the same screens without network,
+server or LLM: the fallback for a venue without connectivity.
 """
 
 import asyncio
 import json
 import time
 from collections.abc import Callable
-from datetime import datetime
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, TextIO
 
@@ -17,10 +17,8 @@ import httpx
 
 EventCallback = Callable[[dict[str, Any]], None]
 
-RECORDINGS_DIR = Path(__file__).parent / "recordings"
 
-
-class DemoError(Exception):
+class Kio3Error(Exception):
     """A failure to show on screen (not a crash)."""
 
 
@@ -57,11 +55,6 @@ class Recorder:
             self._file.close()
 
 
-def new_recording_path() -> Path:
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return RECORDINGS_DIR / f"show-{stamp}.jsonl"
-
-
 class LiveBackend:
     def __init__(self, base_url: str, recorder: Recorder | None) -> None:
         self.base_url = base_url
@@ -80,13 +73,13 @@ class LiveBackend:
         try:
             response = await self.client.get(path)
         except httpx.TransportError as exc:
-            raise DemoError(f"KIO3 is not reachable at {self.base_url} ({exc})")
+            raise Kio3Error(f"KIO3 is not reachable at {self.base_url} ({exc})")
         if response.status_code == 404 and path.startswith("/agent/"):
-            raise DemoError(
+            raise Kio3Error(
                 "The trace endpoints are off: start KIO3 with DEMO_TRACE=true"
             )
         if response.status_code != 200:
-            raise DemoError(f"GET {path} → {_explain(response)}")
+            raise Kio3Error(f"GET {path} → {_explain(response)}")
         return response.json()
 
     async def health(self) -> dict[str, Any]:
@@ -106,9 +99,9 @@ class LiveBackend:
                 "/agent/plan", json={"payload": {"prompt": prompt}}
             )
         except httpx.TransportError as exc:
-            raise DemoError(f"KIO3 is not reachable at {self.base_url} ({exc})")
+            raise Kio3Error(f"KIO3 is not reachable at {self.base_url} ({exc})")
         if response.status_code != 200:
-            raise DemoError(f"/agent/plan → {_explain(response)}")
+            raise Kio3Error(f"/agent/plan → {_explain(response)}")
         plan: list[str] = response.json()
         self._record(
             call="plan",
@@ -125,8 +118,18 @@ class LiveBackend:
         started = time.monotonic()
         events: list[dict[str, Any]] = []
         run_ended = asyncio.Event()
+        own_run: str | None = None
 
         def handle(event: dict[str, Any]) -> None:
+            nonlocal own_run
+            # the first run to start after subscribing is ours: an earlier request
+            # that was abandoned may still be running and emitting events
+            if own_run is None:
+                if event.get("event") != "run_start":
+                    return
+                own_run = event.get("run")
+            elif event.get("run") != own_run:
+                return
             events.append({"dt": round(time.monotonic() - started, 3), "e": event})
             on_event(event)
             if event.get("event") == "run_end":
@@ -135,7 +138,7 @@ class LiveBackend:
         try:
             async with self.client.stream("GET", "/agent/trace") as stream:
                 if stream.status_code == 404:
-                    raise DemoError(
+                    raise Kio3Error(
                         "The trace endpoints are off: start KIO3 with DEMO_TRACE=true"
                     )
                 lines = stream.aiter_lines()
@@ -157,7 +160,7 @@ class LiveBackend:
                 finally:
                     reader.cancel()
         except httpx.TransportError as exc:
-            raise DemoError(f"KIO3 is not reachable at {self.base_url} ({exc})")
+            raise Kio3Error(f"KIO3 is not reachable at {self.base_url} ({exc})")
 
         seconds = round(time.monotonic() - started, 3)
         if response.status_code != 200:
@@ -169,7 +172,7 @@ class LiveBackend:
                 error=_explain(response),
                 seconds=seconds,
             )
-            raise DemoError(f"/agent/ → {_explain(response)}")
+            raise Kio3Error(f"/agent/ → {_explain(response)}")
 
         data: dict[str, Any] = response.json()["data"]
         self._record(
@@ -207,6 +210,16 @@ async def _read_events(lines: Any, handle: Callable[[dict[str, Any]], None]) -> 
             handle(json.loads(line.removeprefix("data: ")))
 
 
+@dataclass(frozen=True)
+class RecordedStep:
+    """One request or plan the user made during a recorded session."""
+
+    call: str  # "run" | "plan"
+    label: str
+    prompt: str
+    payload: dict[str, Any]
+
+
 class ReplayBackend:
     """Serves the calls of a recording, replaying trace events on their timing."""
 
@@ -219,20 +232,27 @@ class ReplayBackend:
             if line.strip()
         ]
 
+    def steps(self) -> list[RecordedStep]:
+        """The recorded requests and plans, in the order they were made."""
+        steps: list[RecordedStep] = []
+        for record in self.records:
+            if record["call"] not in ("run", "plan") or record.get("label") == "warmup":
+                continue
+            payload = record.get("payload") or {"prompt": record.get("prompt", "")}
+            steps.append(
+                RecordedStep(
+                    record["call"], record["label"], payload["prompt"], payload
+                )
+            )
+        return steps
+
     def _take(self, call: str, label: str | None = None) -> dict[str, Any]:
         for index, record in enumerate(self.records):
             if record["call"] == call and (
                 label is None or record.get("label") == label
             ):
                 return self.records.pop(index)
-        raise DemoError(f"The recording has no '{call}' call for scene '{label}'")
-
-    def recorded_prompts(self, call: str, label: str) -> list[str]:
-        return [
-            r["prompt"] if call == "plan" else r["payload"]["prompt"]
-            for r in self.records
-            if r["call"] == call and r.get("label") == label
-        ]
+        raise Kio3Error(f"The recording has no '{call}' call labelled '{label}'")
 
     async def health(self) -> dict[str, Any]:
         return self._take("health")["result"]
@@ -259,7 +279,7 @@ class ReplayBackend:
         if remaining > 0:
             await asyncio.sleep(remaining)
         if "error" in record:
-            raise DemoError(f"/agent/ failed during the recording: {record['error']}")
+            raise Kio3Error(f"/agent/ failed during the recording: {record['error']}")
         return record["result"]
 
     async def close(self) -> None:

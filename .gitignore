@@ -218,5 +218,5 @@ __marimo__/
 # Docker volumes
 docker/postgres_data
 
-# Demo: per-run recordings (copy a good one to demo/fallback.jsonl to keep it)
-demo/recordings/
+# kio3 CLI: server log, session recordings, prompt history
+.kio3/

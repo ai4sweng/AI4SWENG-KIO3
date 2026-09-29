@@ -1,24 +1,23 @@
-"""Rich renderables for every slide of the show (pure functions of the data)."""
+"""Rich renderables: the live processing view, the output pages, and prompt-side output."""
 
 import json
 import re
 import time
+from collections.abc import Iterable
 from typing import Any
 
 from rich import box
-from rich.align import Align
-from rich.console import Group, RenderableType
+from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
 from rich.layout import Layout
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.rule import Rule
+from rich.segment import Segment
 from rich.spinner import Spinner
-from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from demo.examples import Example
-from demo.state import RunState
+from kio3_cli.state import RunState
 
 ACCENT = "bold cyan"
 TOOL = "cyan"
@@ -26,9 +25,6 @@ OK = "green"
 RUN = "yellow"
 BAD = "red"
 MUTED = "grey62"
-
-# body rows from which the roomier layouts (blank lines, connectors) fit
-ROOMY_HEIGHT = 30
 
 QUS_CRITERIA = [
     "well_formed",
@@ -79,12 +75,6 @@ def first_sentence(text: str) -> str:
     return f"{sentence}."
 
 
-def lines_for(text: str, width: int) -> int:
-    """Rows a text needs when word-wrapped at ``width`` (a slightly pessimistic estimate)."""
-    usable = max(int(width * 0.85), 1)  # word wrapping leaves ragged line ends
-    return max(1, -(-len(text) // usable))
-
-
 def bar(fraction: float, width: int = 28) -> Text:
     full = round(max(0.0, min(1.0, fraction)) * width)
     colour = OK if fraction >= 0.75 else RUN if fraction >= 0.5 else BAD
@@ -92,19 +82,13 @@ def bar(fraction: float, width: int = 28) -> Text:
 
 
 def frame(
-    title: str,
-    position: str,
-    mode: str,
-    body: RenderableType,
-    footer: RenderableType,
+    left: str, right: str, body: RenderableType, footer: RenderableType
 ) -> Layout:
+    """A full-screen view: header, body, one-line footer."""
     header = Table.grid(expand=True)
     header.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
     header.add_column(justify="right", no_wrap=True)
-    header.add_row(
-        Text(title, style=ACCENT),
-        Text(f"{position}  ", style="bold") + Text(mode, style=MUTED),
-    )
+    header.add_row(Text(left, style=ACCENT), Text(right, style="bold"))
     layout = Layout()
     layout.split_column(
         Layout(Group(header, Rule(style=MUTED)), size=2),
@@ -114,36 +98,26 @@ def frame(
     return layout
 
 
-def footer(next_name: str | None, hint: str | None, typing: bool = False) -> Text:
+def keys_hint(hint: str | None, *actions: tuple[str, str]) -> Text:
+    """Footer: an optional hint, then "key ▸ action" pairs."""
     text = Text()
     if hint:
         text.append(f"{hint}   ", style=RUN)
-    if typing:
-        text.append("type + Enter ▸ ", style="bold")
-        text.append("plan it    ", style=MUTED)
-        text.append("empty Enter ▸ ", style="bold")
-        text.append(next_name or "end", style=MUTED)
-        return text
-    if next_name:
-        text.append("Enter ▸ ", style="bold")
-        text.append(f"{next_name}", style=MUTED)
-    else:
-        text.append("Enter ▸ end", style="bold")
-    text.append("    ◂ back    q quit", style=MUTED)
+    for key, action in actions:
+        text.append(f"{key} ▸ ", style="bold")
+        text.append(f"{action}    ", style=MUTED)
     return text
 
 
-def pipeline(plan: list[str], features: dict[str, str], spaced: bool = True) -> Table:
+def pipeline(plan: list[str], features: dict[str, str]) -> Table:
     table = Table.grid(padding=(0, 1))
     table.add_column(justify="right", style=ACCENT)
     table.add_column()
     table.add_column(style=MUTED)
     for index, tool in enumerate(plan, start=1):
-        if index > 1 and spaced:
-            table.add_row("", Text("│", style=MUTED), "")
         feature = features.get(tool)
         label = (
-            "(fallback)"
+            "(fallback: nothing to run)"
             if tool == "unknown_tool"
             else f"({feature})"
             if feature
@@ -157,20 +131,36 @@ def error_panel(message: str) -> Panel:
     return Panel(
         Text(message, style=BAD),
         title="[bold red]The request failed",
-        subtitle="fallback: restart the show with --replay",
         border_style=BAD,
     )
 
 
-# ── 1. toolbox ───────────────────────────────────────────────────────────────
+class Scrolled:
+    """A window of ``height`` rows onto pre-rendered lines."""
+
+    def __init__(self, lines: list[list[Segment]], offset: int, height: int) -> None:
+        self.lines = lines
+        self.offset = offset
+        self.height = height
+
+    def __rich_console__(
+        self, console: Console, options: ConsoleOptions
+    ) -> RenderResult:
+        for line in self.lines[self.offset : self.offset + self.height]:
+            yield from line
+            yield Segment.line()
 
 
-def toolbox(
-    health: dict[str, Any], tools: dict[str, Any], where: str, height: int
-) -> RenderableType:
-    status = Text("● ", style=OK) + Text("KIO3 service is up", style="bold")
-    status.append(f"   {where}   /health/ → {health.get('status')}", style=MUTED)
+def render_lines(
+    console: Console, renderable: RenderableType, width: int
+) -> list[list[Segment]]:
+    return console.render_lines(renderable, console.options.update(width=width))
 
+
+# ── tools (/tools) ───────────────────────────────────────────────────────────
+
+
+def tools_view(tools: dict[str, Any]) -> RenderableType:
     table = Table(box=box.SIMPLE_HEAD, expand=True, header_style="bold")
     table.add_column("Agent tool", style=f"bold {TOOL}", no_wrap=True)
     table.add_column("Feature", style=MUTED, no_wrap=True)
@@ -184,117 +174,32 @@ def toolbox(
             Text(first_sentence(tool["description"]), style=MUTED if fallback else ""),
         )
 
-    note = Text.assemble(
-        ("Each tool is a function decorated with ", MUTED),
-        ("@kiotool", ACCENT),
-        (" in src/features/<feature>/tools.py, discovered automatically.\n", MUTED),
-        (
-            "The planner can only choose from this list: adding a capability = adding a tool.",
-            MUTED,
-        ),
-    )
-    spacer = [Text()] if height >= ROOMY_HEIGHT else []
-    return Group(status, *spacer, table, note)
-
-
-# ── 2. how it works, requests ────────────────────────────────────────────────
-
-
-def how_it_works(tools: dict[str, Any], height: int, width: int) -> RenderableType:
-    roomy = height >= ROOMY_HEIGHT
-    prompt_lines = Text()
-    prompt_lines.append(
-        "You are a planning assistant. … using ONLY the available tools listed below.\n",
-        style=MUTED,
-    )
-    for tool in tools["tools"]:
-        room = width - 8 - len(tool["name"])  # one line per tool inside the panel
-        prompt_lines.append(f"{tool['name']}", style=TOOL)
-        prompt_lines.append(
-            f": {short(first_sentence(tool['description']), room)}\n", style=MUTED
-        )
-    system = Panel(
-        prompt_lines,
-        title=f"[bold]Planner · {tools['planner_model']} · system prompt built from the registry",
-        border_style=MUTED,
-    )
-    contract = Text.assemble(
-        ("Output type  ", "bold"),
-        (f"list[Literal[ one of the {len(tools['tools'])} tool names above ]]", ACCENT),
-        ("  → it cannot answer with a tool that does not exist", MUTED),
-    )
-
     steps = Table.grid(padding=(0, 2))
     steps.add_column(style=ACCENT, no_wrap=True)
     steps.add_column()
     steps.add_row(
         "1  plan",
-        "the planner turns the request's instruction into an ordered list of tools",
+        f"the planner ({tools['planner_model']}) turns the request into an ordered "
+        "list of tools; its output is typed as a list of the names above, so it "
+        "cannot invent a tool",
     )
     steps.add_row(
         "2  execute",
         "each tool runs in turn, reading and writing a shared session (working memory)",
     )
     steps.add_row("3  respond", "the outputs of the tools are returned in one response")
-    spacer = [Text()] if roomy else []
+
+    note = Text.assemble(
+        ("Each tool is a function decorated with ", MUTED),
+        ("@kiotool", ACCENT),
+        (" in src/features/<feature>/tools.py, discovered automatically.", MUTED),
+    )
     return Group(
-        Text("How POST /agent/ handles a request", style="bold"),
-        *spacer,
-        steps,
-        *spacer,
-        system,
-        Padding(contract, (0, 1)),
+        table, note, Text(), Text("How a request is handled", style="bold"), steps
     )
 
 
-def request_body(payload: dict[str, Any], text_placeholder: str | None) -> Syntax:
-    """The request as JSON; user stories one per line, the text optionally elided."""
-    fields: list[str] = []
-    for key, value in payload.items():
-        if key == "text" and text_placeholder:
-            value = text_placeholder
-        if key == "user_stories":
-            items = ",\n".join(
-                f"      {json.dumps(story, ensure_ascii=False)}" for story in value
-            )
-            fields.append(f'    "user_stories": [\n{items}\n    ]')
-        else:
-            fields.append(
-                f"    {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}"
-            )
-    body = '{\n  "payload": {\n' + ",\n".join(fields) + "\n  }\n}"
-    return Syntax(
-        body, "json", theme="ansi_dark", word_wrap=True, background_color="default"
-    )
-
-
-def request_view(example: Example, height: int) -> RenderableType:
-    roomy = height >= ROOMY_HEIGHT
-    parts: list[RenderableType] = []
-    placeholder = None
-    if example.text and len(example.paragraphs) > 1:
-        # a text of several paragraphs gets its own panel, paragraphs numbered
-        text = Text()
-        for index, paragraph in enumerate(example.paragraphs, start=1):
-            if index > 1:
-                text.append("\n\n" if roomy else "\n")
-            text.append(f"¶{index}  ", style=ACCENT)
-            text.append(paragraph)
-        parts.append(
-            Panel(text, title="[bold]text", border_style=MUTED, padding=(0, 1))
-        )
-        placeholder = f"‹the text above: {len(example.paragraphs)} paragraphs›"
-    parts.append(
-        Panel(
-            request_body(example.payload, placeholder),
-            title="[bold]POST /agent/",
-            border_style=MUTED,
-        )
-    )
-    return Group(*parts)
-
-
-# ── 3. live dashboard ────────────────────────────────────────────────────────
+# ── live processing view ─────────────────────────────────────────────────────
 
 
 _STATUS = {
@@ -503,25 +408,30 @@ def artifact_preview(tool: str, result: Any, rows: int, width: int) -> Renderabl
     )
 
 
-def dashboard(state: RunState, height: int, width: int) -> RenderableType:
+def dashboard(state: RunState, inputs: str, height: int, width: int) -> RenderableType:
     head = Text()
     head.append("POST /agent/", style="bold")
     if state.session_id:
         head.append(f"   session {state.session_id[:8]}…", style=MUTED)
     if state.done and not state.error:
         head.append(f"   ✓ completed in {state.elapsed:.0f}s", style=f"bold {OK}")
-    else:
+    elif not state.done:
         head.append(f"   {mmss(state.elapsed)}", style=f"bold {RUN}")
-    prompt = Text.assemble(("prompt  ", MUTED), short(state.prompt, width * 2 - 20))
+    request = Text.assemble(
+        ("request  ", MUTED),
+        short(state.prompt, width * 2 - 20),
+        ("\ninput    ", MUTED),
+        (inputs, MUTED),
+    )
 
     top = Table.grid(expand=True, padding=(0, 1))
     top.add_column(ratio=3)
     top.add_column(ratio=2)
     top.add_row(steps_panel(state), session_panel(state))
 
-    parts: list[RenderableType] = [head, prompt, top, llm_line(state)]
+    parts: list[RenderableType] = [head, request, top, llm_line(state)]
     current = state.current
-    detail_rows = max(height - 24 - len(state.steps), 3)
+    detail_rows = max(height - 25 - len(state.steps), 3)
     if state.error:
         parts.append(error_panel(state.error))
     elif (
@@ -544,79 +454,41 @@ def dashboard(state: RunState, height: int, width: int) -> RenderableType:
     return Group(*parts)
 
 
-# ── 4. outputs ───────────────────────────────────────────────────────────────
+# ── output pages (complete, scrollable) ──────────────────────────────────────
 
 
-def waiting(state: RunState, height: int, width: int) -> RenderableType:
-    return Group(
-        Text(
-            "The request is still running; its output appears as soon as it completes.",
-            style=RUN,
-        ),
-        dashboard(state, height, width),
-    )
-
-
-def stories_view(data: dict[str, Any], height: int, width: int) -> RenderableType:
+def stories_page(data: dict[str, Any]) -> RenderableType:
     stories = (data.get("user_stories") or {}).get("user_stories", [])
     table = Table(box=box.SIMPLE_HEAD, expand=True, header_style="bold")
     table.add_column("id", style=ACCENT, justify="right", no_wrap=True)
-    table.add_column("User story  (As a … I want … in order to …)", ratio=1)
-    budget = height - 5  # title, table header and the "more" line
-    shown = 0
+    table.add_column("User story", ratio=1)
     for story in stories:
-        cost = lines_for(story["text"], width - 12)
-        if cost > budget:
-            break
-        budget -= cost
         table.add_row(str(story["id"]), story["text"])
-        shown += 1
-    parts: list[RenderableType] = [
+    return Group(
         Text(
-            f"{len(stories)} user stories, each persisted in PostgreSQL with a stable id",
+            f"{len(stories)} user stories, each stored in PostgreSQL with an id",
             style="bold",
         ),
         table,
-    ]
-    if len(stories) > shown:
-        parts.append(Text(f"… +{len(stories) - shown} more", style=MUTED))
-    return Group(*parts)
+    )
 
 
-def acceptance_view(data: dict[str, Any], height: int, width: int) -> RenderableType:
+def acceptance_page(data: dict[str, Any]) -> RenderableType:
     entries = (data.get("acceptance_criteria") or {}).get("results", [])
     parts: list[RenderableType] = [
-        Text(
-            f"Acceptance criteria generated for {len(entries)} stories (first ones shown)",
-            style="bold",
-        ),
+        Text(f"Acceptance criteria for {len(entries)} user stories", style="bold"),
         Text(),
     ]
-    budget = max(height - 3, 6)
-    room = max(width - 10, 40)
-    per_story = 3  # criteria shown per story, so that several stories fit
-    for shown, entry in enumerate(entries):
+    for entry in entries:
         story = entry["user_story"]
-        criteria = entry["acceptance_criteria"]
         block = Table.grid(padding=(0, 1))
         block.add_column(no_wrap=True, justify="right")
         block.add_column(ratio=1)
         block.add_row(
             Text(f"[{story['id']}]", style=ACCENT), Text(story["text"], style="bold")
         )
-        cost = lines_for(story["text"], room) + 1  # + blank separator
-        for criterion in criteria[:per_story]:
-            needed = lines_for(criterion, room)
-            if shown and cost + needed > budget:
-                break
+        for criterion in entry["acceptance_criteria"]:
             block.add_row(Text("•", style=MUTED), criterion)
-            cost += needed
-        if len(criteria) > per_story:
-            block.add_row("", Text(f"+{len(criteria) - per_story} more", style=MUTED))
-            cost += 1
-        if shown and cost > budget:
-            break  # the first story is always shown
-        budget -= cost
         parts += [block, Text()]
     return Group(*parts)
 
@@ -645,7 +517,7 @@ def qus_table(data: dict[str, Any], ids: list[str]) -> Table:
     return table
 
 
-def evaluation_view(
+def evaluation_page(
     data: dict[str, Any], state: RunState, width: int
 ) -> RenderableType:
     evaluation = data.get("evaluation") or {}
@@ -665,33 +537,29 @@ def evaluation_view(
         ),
     )
 
-    results = evaluation.get("qus_results") or []
-    quality: RenderableType
-    if len(results) <= 6:
-        # few stories: the verdict on every criterion for every story
-        quality = qus_table(data, [str(s) for s in state.eval_stories])
-    else:
-        qus = evaluation.get("qus") or {}
-        bars = Table.grid(padding=(0, 1))
-        bars.add_column(style="bold", no_wrap=True)
-        bars.add_column()
-        bars.add_column(justify="right")
-        for criterion in QUS_CRITERIA:
-            if criterion in qus:
-                bars.add_row(
-                    criterion.replace("_", " "),
-                    bar(qus[criterion]),
-                    f"{qus[criterion]:.0%}",
-                )
-        quality = Group(
-            Text("share of stories passing each criterion", style=MUTED), bars
-        )
+    qus = evaluation.get("qus") or {}
+    bars = Table.grid(padding=(0, 1))
+    bars.add_column(style="bold", no_wrap=True)
+    bars.add_column()
+    bars.add_column(justify="right")
+    for criterion in QUS_CRITERIA:
+        if criterion in qus:
+            bars.add_row(
+                criterion.replace("_", " "),
+                bar(qus[criterion]),
+                f"{qus[criterion]:.0%}",
+            )
 
     parts: list[RenderableType] = [
         headline,
         Text(),
-        Text("Quality User Story (QUS) criteria", style="bold"),
-        quality,
+        Text(
+            "Quality User Story (QUS) criteria · share of stories passing", style="bold"
+        ),
+        bars,
+        Text(),
+        Text("Per story", style="bold"),
+        qus_table(data, [str(s) for s in state.eval_stories]),
     ]
     if state.eval_chunks:
         parts.append(
@@ -705,7 +573,6 @@ def evaluation_view(
 
 
 _REQUIREMENT_FIELDS = [
-    ("title", "Title"),
     ("description", "Description"),
     ("goal", "Goal"),
     ("stakeholders", "Stakeholders"),
@@ -718,47 +585,30 @@ _REQUIREMENT_FIELDS = [
 ]
 
 
-def requirement_view(data: dict[str, Any], height: int, width: int) -> RenderableType:
+def requirements_page(data: dict[str, Any]) -> RenderableType:
     requirements = (data.get("requirements") or {}).get("requirements", [])
-    if not requirements:
-        return Text("No functional requirements in this run.", style=MUTED)
-    first = requirements[0]
-
-    # the template takes 3/5 of the width; each field gets at most 2 rows
-    value_width = max((width - 8) * 3 // 5 - 24, 20)
-    rows_per_field = 2 if height >= ROOMY_HEIGHT else 1
-    template = Table.grid(padding=(0, 1))
-    template.add_column(style="bold", no_wrap=True)
-    template.add_column(ratio=1)
-    for key, label in _REQUIREMENT_FIELDS:
-        template.add_row(label, short(first.get(key, ""), value_width * rows_per_field))
-
-    index = Table.grid(padding=(0, 1))
-    index.add_column(style=ACCENT, no_wrap=True)
-    index.add_column()
-    limit = max(height - 4, 4)
-    title_width = max((width - 8) * 2 // 5 - 18, 12)
-    for requirement in requirements[:limit]:
-        index.add_row(requirement["ref"], short(requirement["title"], title_width))
-    if len(requirements) > limit:
-        index.add_row("", Text(f"… +{len(requirements) - limit} more", style=MUTED))
-
-    grid = Table.grid(expand=True, padding=(0, 2))
-    grid.add_column(ratio=3)
-    grid.add_column(ratio=2)
-    grid.add_row(
-        Panel(
-            template,
-            title=f"[bold]{first['ref']} · structured template",
-            border_style=MUTED,
+    parts: list[RenderableType] = [
+        Text(
+            f"{len(requirements)} functional requirements, structured template",
+            style="bold",
         ),
-        Panel(
-            index,
-            title=f"[bold]{len(requirements)} functional requirements",
-            border_style=MUTED,
-        ),
-    )
-    return grid
+        Text(),
+    ]
+    for requirement in requirements:
+        template = Table.grid(padding=(0, 1))
+        template.add_column(style="bold", no_wrap=True)
+        template.add_column(ratio=1)
+        for key, label in _REQUIREMENT_FIELDS:
+            template.add_row(label, str(requirement.get(key, "")))
+        parts.append(
+            Panel(
+                template,
+                title=f"[bold]{requirement['ref']} · {requirement['title']}",
+                title_align="left",
+                border_style=MUTED,
+            )
+        )
+    return Group(*parts)
 
 
 _FIELD = re.compile(r"^\s*([A-Za-z][A-Za-z ()/-]*?)\s*:\s*(.+)$")
@@ -778,50 +628,39 @@ def nfr_summary(text: str) -> str:
     return fields.get("statement") or fields.get("title") or text
 
 
-def nfr_view(
-    data: dict[str, Any], rationale: str | None, height: int, width: int
-) -> RenderableType:
+def nfr_page(data: dict[str, Any], rationale: str | None) -> RenderableType:
     nfrs = (data.get("nf_requirements") or {}).get("nf_requirements", [])
-    table = Table.grid(padding=(0, 2))
-    table.add_column(style=ACCENT, no_wrap=True)
-    table.add_column(ratio=1)
-
-    room = max(width - 20, 30)
-    budget = height - 3 - (6 if rationale else 0)
-    shown = 0
-    for nfr in nfrs:
-        fields = nfr_fields(nfr["text"])
-        statement = short(fields.get("statement") or nfr["text"], room * 2)
-        meta = Text()
-        if fields.get("target value"):
-            meta.append("target ", style=MUTED)
-            meta.append(fields["target value"], style="bold")
-        if fields.get("verification metric"):
-            meta.append("  ·  verified by ", style=MUTED)
-            meta.append(fields["verification metric"], style=MUTED)
-        meta.truncate(room, overflow="ellipsis")
-        cost = lines_for(statement, room) + (1 if meta else 0) + 1
-        if shown and cost > budget:
-            break
-        budget -= cost
-        table.add_row(fields.get("id", str(nfr["id"])), Group(Text(statement), meta))
-        table.add_row("", "")
-        shown += 1
-
     parts: list[RenderableType] = [
         Text(
             f"{len(nfrs)} performance non-functional requirements (ISO/IEC 25010 performance efficiency)",
             style="bold",
         ),
         Text(),
-        table,
     ]
-    if len(nfrs) > shown:
-        parts.append(Text(f"… +{len(nfrs) - shown} more", style=MUTED))
+    for nfr in nfrs:
+        fields = nfr_fields(nfr["text"])
+        if not fields:  # not in the template: show it as it came
+            parts += [Text.assemble((f"[{nfr['id']}] ", ACCENT), nfr["text"]), Text()]
+            continue
+        body = Table.grid(padding=(0, 1))
+        body.add_column(style="bold", no_wrap=True)
+        body.add_column(ratio=1)
+        for key, value in fields.items():
+            if key not in ("id", "title"):
+                body.add_row(key.capitalize(), value)
+        title = " · ".join(v for v in (fields.get("id"), fields.get("title")) if v)
+        parts.append(
+            Panel(
+                body,
+                title=f"[bold]{title or nfr['id']}",
+                title_align="left",
+                border_style=MUTED,
+            )
+        )
     if rationale:
         parts.append(
             Panel(
-                Text(short(rationale, (width - 6) * 3), style=MUTED),
+                Text(rationale, style=MUTED),
                 title="[bold]The model's rationale (from the trace)",
                 border_style=MUTED,
             )
@@ -829,104 +668,62 @@ def nfr_view(
     return Group(*parts)
 
 
-# ── 5. audience ──────────────────────────────────────────────────────────────
-
-
-def audience_view(
-    buffer: str,
-    typing: bool,
-    examples: list[str],
-    history: list[tuple[str, list[str] | None, float]],
-    features: dict[str, str],
-) -> RenderableType:
-    box_text = Text(buffer, style="bold")
-    if typing:
-        box_text.append("▌", style=RUN)
-    parts: list[RenderableType] = [
-        Text(
-            "Ask KIO3 for a plan: the planner only decides, nothing is executed (POST /agent/plan).",
-            style="bold",
-        ),
-        Panel(
-            box_text, title="[bold]Your request", border_style=RUN if typing else MUTED
-        ),
-    ]
-    if typing and not buffer:
-        parts.append(Text("e.g.  " + "   ·   ".join(examples), style=MUTED))
-    for prompt, plan, started in reversed(history[-2:]):
-        if plan is None:
-            parts.append(
-                Spinner(
-                    "dots",
-                    text=Text(
-                        f" planning “{short(prompt, 60)}”… {time.monotonic() - started:4.1f}s",
-                        style=RUN,
-                    ),
-                )
-            )
-        else:
-            parts.append(Text(f"“{short(prompt, 90)}”", style=MUTED))
-            parts.append(Padding(pipeline(plan, features), (0, 0, 1, 2)))
-    parts.append(
-        Text("type a request + Enter  ·  empty Enter to continue", style=MUTED)
-    )
-    return Group(*parts)
-
-
-# ── 6. closing ───────────────────────────────────────────────────────────────
-
-
-def closing_view(runs: list[RunState]) -> RenderableType:
-    llm_calls = sum(r.llm_done for r in runs)
-    tokens_in = sum(
-        r.input_tokens + (r.plan_tokens[0] if r.plan_tokens else 0) for r in runs
-    )
-    tokens_out = sum(
-        r.output_tokens + (r.plan_tokens[1] if r.plan_tokens else 0) for r in runs
-    )
-
-    def count(key: str, inner: str) -> int:
-        return sum(
-            len(((r.response or {}).get(key) or {}).get(inner, [])) for r in runs
+def output_pages(
+    response: dict[str, Any], state: RunState, width: int
+) -> list[tuple[str, RenderableType]]:
+    """One page per output the response contains, in pipeline order."""
+    pages: list[tuple[str, RenderableType]] = []
+    if response.get("user_stories"):
+        pages.append(("User stories", stories_page(response)))
+    if response.get("acceptance_criteria"):
+        pages.append(("Acceptance criteria", acceptance_page(response)))
+    if response.get("evaluation"):
+        pages.append(("Quality evaluation", evaluation_page(response, state, width)))
+    if response.get("requirements"):
+        pages.append(("Functional requirements", requirements_page(response)))
+    if response.get("nf_requirements"):
+        pages.append(
+            ("Performance requirements", nfr_page(response, state.nfr_rationale))
         )
+    return pages
 
-    table = Table.grid(padding=(0, 3))
-    table.add_column(justify="right", style=f"bold {OK}")
-    table.add_column()
-    table.add_row(str(len(runs)), "requests to POST /agent/")
-    table.add_row(str(count("user_stories", "user_stories")), "user stories")
-    table.add_row(
-        str(count("acceptance_criteria", "results")), "stories with acceptance criteria"
-    )
-    table.add_row(str(count("requirements", "requirements")), "functional requirements")
-    table.add_row(
-        str(count("nf_requirements", "nf_requirements")),
-        "performance non-functional requirements",
-    )
-    table.add_row(
-        str(llm_calls),
-        f"LLM calls · {tokens(tokens_in)} tokens in · {tokens(tokens_out)} out",
-    )
 
-    takeaways = Text.assemble(
-        ("One endpoint  ", ACCENT),
-        ("POST /agent/ turns a request into a plan over registered tools\n", ""),
-        ("Constrained   ", ACCENT),
-        ("the planner can only choose tools that exist, or say it cannot help\n", ""),
-        ("Inspectable   ", ACCENT),
-        ("plan, working memory and every LLM call are observable live\n", ""),
-        ("Extensible    ", ACCENT),
-        ("a partner adds a capability by adding one @kiotool function", ""),
+# ── prompt-side output (printed into the scrollback) ─────────────────────────
+
+
+def run_summary(number: int, state: RunState) -> Text:
+    text = Text()
+    if state.error:
+        text.append(f"✗ #{number} failed: ", style=f"bold {BAD}")
+        text.append(first_line(state.error), style=BAD)
+        return text
+    text.append(f"✓ #{number} ", style=f"bold {OK}")
+    text.append(" → ".join(state.plan or []), style=TOOL)
+    text.append(f"   {state.elapsed:.0f}s · {state.llm_done} LLM calls", style=MUTED)
+    produced = [
+        label if label == "quality evaluation" else f"{len(items)} {label}"
+        for label, items in _counts(state.response or {})
+        if items
+    ]
+    text.append("   " + (", ".join(produced) if produced else "no output"), style=MUTED)
+    return text
+
+
+def _counts(response: dict[str, Any]) -> Iterable[tuple[str, list[Any]]]:
+    yield "user stories", (response.get("user_stories") or {}).get("user_stories", [])
+    yield (
+        "stories with acceptance criteria",
+        (response.get("acceptance_criteria") or {}).get("results", []),
     )
-    return Align.center(
-        Group(
-            Text("KIO3 · what we just saw", style=ACCENT, justify="center"),
-            Text(),
-            Align.center(table),
-            Text(),
-            Panel(takeaways, border_style=MUTED, padding=(1, 2)),
-            Text(),
-            Text("Thank you", style="bold", justify="center"),
-        ),
-        vertical="middle",
+    yield (
+        "quality evaluation",
+        [response["evaluation"]] if response.get("evaluation") else [],
+    )
+    yield (
+        "functional requirements",
+        (response.get("requirements") or {}).get("requirements", []),
+    )
+    yield (
+        "performance requirements",
+        (response.get("nf_requirements") or {}).get("nf_requirements", []),
     )

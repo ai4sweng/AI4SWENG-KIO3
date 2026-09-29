@@ -1,17 +1,15 @@
-"""Single-key input without Enter/echo, so the show reacts to presenter clickers.
+"""Single-key input (no Enter, no echo) while a full-screen view is open.
 
-Clickers usually send Right/PageDown (next) and Left/PageUp (back).
+Outside the context the terminal is back to normal line input for the prompt.
+Presentation clickers send Right/PageDown and Left/PageUp, which are supported.
 """
 
 import asyncio
 import os
 import sys
 import threading
+import time
 from types import TracebackType
-
-NEXT = {"enter", "space", "right", "pgdn", "down", "n"}
-BACK = {"left", "pgup", "up", "b"}
-QUIT = {"q"}
 
 _SEQUENCES = {
     "\x1b[C": "right",
@@ -20,6 +18,8 @@ _SEQUENCES = {
     "\x1b[B": "down",
     "\x1b[5~": "pgup",
     "\x1b[6~": "pgdn",
+    "\x1b[H": "home",
+    "\x1b[F": "end",
     "\x1b": "esc",
 }
 
@@ -42,12 +42,14 @@ class KeyReader:
     def __init__(self) -> None:
         self.queue: asyncio.Queue[str] = asyncio.Queue()
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
         self._restore: list[object] | None = None
 
     def __enter__(self) -> "KeyReader":
         self._loop = asyncio.get_running_loop()
         if not sys.stdin.isatty():
-            return self  # no keyboard (e.g. piped): only --auto can advance
+            return self  # no keyboard (e.g. piped input)
         if os.name == "nt":
             target = self._read_windows
         else:
@@ -58,7 +60,8 @@ class KeyReader:
             self._restore = termios.tcgetattr(fd)
             tty.setcbreak(fd)
             target = self._read_posix
-        threading.Thread(target=target, daemon=True).start()
+        self._thread = threading.Thread(target=target, daemon=True)
+        self._thread.start()
         return self
 
     def __exit__(
@@ -67,10 +70,15 @@ class KeyReader:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1)
         if self._restore is not None:
             import termios
 
-            termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, self._restore)
+            fd = sys.stdin.fileno()
+            termios.tcflush(fd, termios.TCIFLUSH)  # no stray keys at the prompt
+            termios.tcsetattr(fd, termios.TCSADRAIN, self._restore)
 
     def _put(self, key: str) -> None:
         assert self._loop is not None
@@ -80,7 +88,9 @@ class KeyReader:
         import select
 
         fd = sys.stdin.fileno()
-        while True:
+        while not self._stop.is_set():
+            if not select.select([fd], [], [], 0.05)[0]:
+                continue
             char = os.read(fd, 1).decode(errors="ignore")
             if char == "\x1b":
                 while select.select([fd], [], [], 0.03)[0]:
@@ -99,8 +109,13 @@ class KeyReader:
             "P": "down",
             "I": "pgup",
             "Q": "pgdn",
+            "G": "home",
+            "O": "end",
         }
-        while True:
+        while not self._stop.is_set():
+            if not msvcrt.kbhit():  # type: ignore[attr-defined]
+                time.sleep(0.05)
+                continue
             char = msvcrt.getwch()  # type: ignore[attr-defined]
             if char in ("\x00", "\xe0"):
                 self._put(special.get(msvcrt.getwch(), ""))  # type: ignore[attr-defined]
@@ -111,7 +126,3 @@ class KeyReader:
 
     async def get(self) -> str:
         return await self.queue.get()
-
-    def drain(self) -> None:
-        while not self.queue.empty():
-            self.queue.get_nowait()
