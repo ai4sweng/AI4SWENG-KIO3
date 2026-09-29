@@ -1,9 +1,14 @@
-# KIO3 plenary demo
+# KIO3 demo · POST /agent/ by example
 
-A presenter-paced terminal show that calls the real `POST /agent/` endpoint and
-shows, live, what happens inside: the planner's choice of tools, each tool
-running, the session (the agent's working memory) filling up, every LLM call,
-and the evaluation matrix being computed. About 9 minutes.
+A presenter-paced terminal show: a few example requests are sent to the real
+`POST /agent/` endpoint, one after the other. For each one the screen shows the
+request, then live what happens inside (the planner's choice of tools, each
+tool running, the session filling up, every LLM call, the evaluation matrix),
+then the output. About 8–10 minutes.
+
+The requests are in [`examples.toml`](examples.toml): an instruction, and
+optionally a short sample text and user stories, exactly as sent to the
+endpoint. Edit or replace them freely, then rehearse.
 
 Every live run is recorded. `--replay` plays a recording back offline, with the
 original timing and identical screens, for when the network, OpenAI or the
@@ -31,8 +36,8 @@ cp .env.template .env      # set OPENAI_API_KEY, and DEMO_TRACE = "true"
 
 3. Check that the fallback plays: `uv run python -m demo --replay`.
 
-Rehearse after any change to `demo/scenario.toml`: the planner's choices depend
-on the exact wording of the prompts.
+Rehearse after any change to `examples.toml`: the planner's choices depend on
+the exact wording of the instructions.
 
 ## On the day
 
@@ -64,7 +69,7 @@ uv run python -m demo --replay
 | Key | Action |
 |---|---|
 | Enter, Space, →, PageDown | next slide (presentation clickers send these) |
-| ←, PageUp | previous slide (runs are not repeated) |
+| ←, PageUp | previous slide (requests are not sent again) |
 | q | quit |
 
 On the *Ask the planner* slide you type a request and press Enter to see its
@@ -79,21 +84,26 @@ plan; an empty Enter moves on.
 | `--auto 8` | advance by itself every 8 s (unattended loop, e.g. a booth) |
 | `--no-audience` | skip the *Ask the planner* slide |
 | `--base-url URL` | KIO3 elsewhere than `http://localhost:8000` |
-| `--scenario FILE` | a different brief and prompts (see `scenario.toml`) |
+| `--examples FILE` | a different set of example requests |
 | `--no-record` | do not record the live run |
 
 ## Slides
 
-| # | Slide | What happens |
-|---|---|---|
-| 1 | Toolbox | the tools registered with `@kiotool`, as the planner sees them |
-| 2 | Input | the brief and the single request sent to `POST /agent/` |
-| 3 | Planning | the request is sent; the planner's tool chain appears |
-| 4 | Live execution | steps, session, LLM calls and the coverage matrix, live |
-| 5–9 | Results | user stories, acceptance criteria, quality evaluation, functional and performance requirements |
-| 10–11 | Your own stories | four human-written stories (two flawed) are evaluated only |
-| 12 | Out of scope | an unrelated request: the planner answers `unknown_tool` |
-| 13 | Ask the planner | requests from the audience, plan only |
-| 14 | Wrap-up | numbers and takeaways |
+| Section | Slides |
+|---|---|
+| Intro | the tools registered with `@kiotool`, as the planner sees them; how a request is handled (plan → execute → respond) |
+| Each example | the request → *Running*: plan, session, LLM calls and evaluation matrix, live → one slide per output the response contains |
+| Try it | requests typed by the audience, plan only (`POST /agent/plan`) |
+| Wrap-up | totals and takeaways |
+
+The example requests in `examples.toml`:
+
+1. **Write user stories**: instruction and a two-sentence text.
+2. **Only the performance requirements**: the planner picks a single tool.
+3. **Check existing user stories**: four stories sent with the request (two
+   deliberately poor) are evaluated, nothing is generated.
+4. **The full chain**: five tools in one request, with the evaluation matrix
+   filling up live.
+5. **Outside KIO3's scope**: the planner answers `unknown_tool`, nothing runs.
 
 What to say on each slide: [SPEAKER_NOTES.md](SPEAKER_NOTES.md).

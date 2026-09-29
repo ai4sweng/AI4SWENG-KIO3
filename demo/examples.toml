@@ -1,0 +1,60 @@
+# Example requests to POST /agent/, shown one after the other with their output.
+#
+# Each example is exactly the request body's payload: an instruction ("prompt"),
+# and optionally a sample "text" and "user_stories". The texts are short generic
+# samples: the tools need some input text to work on. Replace them freely, then
+# rehearse (the planner's choices depend on the exact wording).
+#
+# Evaluation compares the text paragraph by paragraph (blank-line separated),
+# so the evaluation matrix has one row per paragraph.
+
+title = "KIO3 · POST /agent/ by example"
+
+# Suggestions shown on the "Ask the planner" slide (plan only).
+# (Top-level keys must come before the first [[examples]] entry.)
+audience_examples = [
+    "Only extract the performance requirements",
+    "Write user stories and check their quality",
+    "Translate this text into Italian",
+]
+
+[[examples]]
+title = "Write user stories"
+prompt = "Generate user stories from the provided text."
+text = "Members of a sports club should be able to book training sessions from their phone, cancel a booking up to two hours before it starts, and see how many places are still free. Coaches publish the weekly schedule and can message everyone booked on a session."
+
+[[examples]]
+title = "Only the performance requirements"
+prompt = "Extract only the performance non-functional requirements from the provided text."
+text = "The search page must return results in under one second for 95% of queries. During the Monday morning peak the service must support 2,000 concurrent users, and uploaded documents of up to 50 MB must be processed within 30 seconds."
+
+[[examples]]
+title = "Check existing user stories"
+prompt = "Evaluate the quality of the provided user stories against the text. Do not generate new user stories."
+text = """
+Library members can reserve a book that is on loan and are notified by email when it is returned.
+
+Librarians can see all open reservations and cancel those older than two weeks.
+"""
+# two well-formed stories and two deliberately poor ones
+user_stories = [
+    { id = "S1", text = "As a library member, I want to reserve a book that is on loan, so that I can borrow it as soon as it is returned." },
+    { id = "S2", text = "As a librarian, I want to cancel reservations older than two weeks, so that books do not stay blocked." },
+    { id = "S3", text = "The system should handle reservations, emails and cancellations and be fast." },
+    { id = "S4", text = "As a user, I want the app to be good so that I am happy." },
+]
+
+[[examples]]
+title = "The full chain"
+prompt = "Generate user stories from the provided text, then generate acceptance criteria for each user story, then evaluate the quality of the user stories, then derive the functional software requirements, and finally derive the performance non-functional requirements."
+text = """
+Citizens can report a problem in their neighbourhood, such as a broken street light or a pothole, by filling in a short form with a description, a photo and the location on a map.
+
+Each report is assigned to the responsible municipal department, whose staff can change its status and add comments. The citizen who filed the report is notified by email at every status change.
+
+The map of open reports must load in under two seconds with up to 10,000 reports, and the service must accept at least 100 new reports per minute.
+"""
+
+[[examples]]
+title = "Outside KIO3's scope"
+prompt = "Book me a train ticket to Brussels for next Tuesday."

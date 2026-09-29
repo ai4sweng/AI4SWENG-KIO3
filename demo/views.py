@@ -1,4 +1,4 @@
-"""Rich renderables for every scene of the show (pure functions of the data)."""
+"""Rich renderables for every slide of the show (pure functions of the data)."""
 
 import json
 import re
@@ -17,7 +17,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from demo.scenario import Scenario
+from demo.examples import Example
 from demo.state import RunState
 
 ACCENT = "bold cyan"
@@ -40,6 +40,18 @@ QUS_CRITERIA = [
     "full_sentence",
     "estimable",
 ]
+
+# two-line column headers that fit narrow terminals
+_QUS_HEADERS = {
+    "well_formed": "well\nformed",
+    "atomic": "atomic",
+    "minimal": "minimal",
+    "conceptually_sound": "concept.\nsound",
+    "problem_oriented": "problem\noriented",
+    "unambiguous": "unambi-\nguous",
+    "full_sentence": "full\nsentence",
+    "estimable": "esti-\nmable",
+}
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -87,8 +99,8 @@ def frame(
     footer: RenderableType,
 ) -> Layout:
     header = Table.grid(expand=True)
-    header.add_column(ratio=1)
-    header.add_column(justify="right")
+    header.add_column(ratio=1, no_wrap=True, overflow="ellipsis")
+    header.add_column(justify="right", no_wrap=True)
     header.add_row(
         Text(title, style=ACCENT),
         Text(f"{position}  ", style="bold") + Text(mode, style=MUTED),
@@ -119,15 +131,6 @@ def footer(next_name: str | None, hint: str | None, typing: bool = False) -> Tex
         text.append("Enter ▸ end", style="bold")
     text.append("    ◂ back    q quit", style=MUTED)
     return text
-
-
-def envelope(payload: dict[str, Any], compact: bool = False) -> Syntax:
-    body = json.dumps(
-        {"payload": payload}, indent=None if compact else 2, ensure_ascii=False
-    )
-    return Syntax(
-        body, "json", theme="ansi_dark", word_wrap=True, background_color="default"
-    )
 
 
 def pipeline(plan: list[str], features: dict[str, str], spaced: bool = True) -> Table:
@@ -194,104 +197,104 @@ def toolbox(
     return Group(status, *spacer, table, note)
 
 
-# ── 2. input ─────────────────────────────────────────────────────────────────
+# ── 2. how it works, requests ────────────────────────────────────────────────
 
 
-def brief_panel(scenario: Scenario, roomy: bool = True) -> Panel:
-    text = Text()
-    for index, paragraph in enumerate(scenario.paragraphs, start=1):
-        if index > 1:
-            text.append("\n\n" if roomy else "\n")
-        text.append(f"¶{index}  ", style=ACCENT)
-        text.append(paragraph)
-    return Panel(
-        text,
-        title="[bold]Input · natural-language brief",
-        border_style=MUTED,
-        padding=(0, 1),
-    )
-
-
-def input_view(scenario: Scenario, height: int) -> RenderableType:
+def how_it_works(tools: dict[str, Any], height: int, width: int) -> RenderableType:
     roomy = height >= ROOMY_HEIGHT
-    payload = {
-        "prompt": scenario.main_prompt,
-        "text": f"‹the brief above: {len(scenario.paragraphs)} paragraphs, {len(scenario.brief)} characters›",
-    }
-    request = Panel(
-        envelope(payload, compact=not roomy),
-        title="[bold]The whole integration surface: one request · POST /agent/",
-        border_style=MUTED,
-    )
-    return Group(brief_panel(scenario, roomy), request)
-
-
-# ── 3. planning ──────────────────────────────────────────────────────────────
-
-
-def planning_view(
-    state: RunState, tools: dict[str, Any], height: int
-) -> RenderableType:
-    roomy = height >= ROOMY_HEIGHT
-    features = {t["name"]: t["feature"] for t in tools["tools"]}
-
     prompt_lines = Text()
     prompt_lines.append(
         "You are a planning assistant. … using ONLY the available tools listed below.\n",
         style=MUTED,
     )
     for tool in tools["tools"]:
+        room = width - 8 - len(tool["name"])  # one line per tool inside the panel
         prompt_lines.append(f"{tool['name']}", style=TOOL)
         prompt_lines.append(
-            f": {short(first_sentence(tool['description']), 80)}\n", style=MUTED
+            f": {short(first_sentence(tool['description']), room)}\n", style=MUTED
         )
     system = Panel(
         prompt_lines,
         title=f"[bold]Planner · {tools['planner_model']} · system prompt built from the registry",
         border_style=MUTED,
     )
-
     contract = Text.assemble(
         ("Output type  ", "bold"),
-        (f"list[Literal[ one of the {len(features)} tool names above ]]", ACCENT),
-        ("\n→ the model cannot answer with a tool that does not exist.", MUTED),
+        (f"list[Literal[ one of the {len(tools['tools'])} tool names above ]]", ACCENT),
+        ("  → it cannot answer with a tool that does not exist", MUTED),
     )
 
-    if state.error and state.plan is None:
-        result: RenderableType = error_panel(state.error)
-    elif state.plan is None:
-        waited = time.monotonic() - (state.planning_started or state.started)
-        result = Spinner(
-            "dots",
-            text=Text(f" choosing tools for the request… {waited:4.1f}s", style=RUN),
-        )
-    else:
-        stats = Text(
-            f"planned in {state.plan_seconds or 0:.1f}s"
-            + (
-                f" · {state.plan_tokens[0]:,} tokens in / {state.plan_tokens[1]:,} out"
-                if state.plan_tokens
-                else ""
-            ),
-            style=MUTED,
-        )
-        result = Group(
-            Text("The plan", style="bold"),
-            Padding(
-                pipeline(state.plan, features, spaced=roomy),
-                (1, 0, 1, 2) if roomy else (0, 0, 0, 2),
-            ),
-            stats,
-            Text(
-                "Execution has already started: the next screen shows it live.",
-                style=MUTED,
-            ),
-        )
-
-    return Group(system, Padding(contract, (0, 1, int(roomy), 1)), result)
+    steps = Table.grid(padding=(0, 2))
+    steps.add_column(style=ACCENT, no_wrap=True)
+    steps.add_column()
+    steps.add_row(
+        "1  plan",
+        "the planner turns the request's instruction into an ordered list of tools",
+    )
+    steps.add_row(
+        "2  execute",
+        "each tool runs in turn, reading and writing a shared session (working memory)",
+    )
+    steps.add_row("3  respond", "the outputs of the tools are returned in one response")
+    spacer = [Text()] if roomy else []
+    return Group(
+        Text("How POST /agent/ handles a request", style="bold"),
+        *spacer,
+        steps,
+        *spacer,
+        system,
+        Padding(contract, (0, 1)),
+    )
 
 
-# ── 4. live dashboard ────────────────────────────────────────────────────────
+def request_body(payload: dict[str, Any], text_placeholder: str | None) -> Syntax:
+    """The request as JSON; user stories one per line, the text optionally elided."""
+    fields: list[str] = []
+    for key, value in payload.items():
+        if key == "text" and text_placeholder:
+            value = text_placeholder
+        if key == "user_stories":
+            items = ",\n".join(
+                f"      {json.dumps(story, ensure_ascii=False)}" for story in value
+            )
+            fields.append(f'    "user_stories": [\n{items}\n    ]')
+        else:
+            fields.append(
+                f"    {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}"
+            )
+    body = '{\n  "payload": {\n' + ",\n".join(fields) + "\n  }\n}"
+    return Syntax(
+        body, "json", theme="ansi_dark", word_wrap=True, background_color="default"
+    )
+
+
+def request_view(example: Example, height: int) -> RenderableType:
+    roomy = height >= ROOMY_HEIGHT
+    parts: list[RenderableType] = []
+    placeholder = None
+    if example.text and len(example.paragraphs) > 1:
+        # a text of several paragraphs gets its own panel, paragraphs numbered
+        text = Text()
+        for index, paragraph in enumerate(example.paragraphs, start=1):
+            if index > 1:
+                text.append("\n\n" if roomy else "\n")
+            text.append(f"¶{index}  ", style=ACCENT)
+            text.append(paragraph)
+        parts.append(
+            Panel(text, title="[bold]text", border_style=MUTED, padding=(0, 1))
+        )
+        placeholder = f"‹the text above: {len(example.paragraphs)} paragraphs›"
+    parts.append(
+        Panel(
+            request_body(example.payload, placeholder),
+            title="[bold]POST /agent/",
+            border_style=MUTED,
+        )
+    )
+    return Group(*parts)
+
+
+# ── 3. live dashboard ────────────────────────────────────────────────────────
 
 
 _STATUS = {
@@ -400,7 +403,7 @@ def coverage_matrix(state: RunState, width: int) -> Table:
     label_width = max(10, min(34, width - 5 - story_columns(labels)))
 
     table = Table(box=None, padding=(0, 1), header_style="bold")
-    table.add_column("brief paragraph", no_wrap=True)
+    table.add_column("text paragraph", no_wrap=True)
     for label in labels:
         table.add_column(label, justify="center", no_wrap=True)
     for i, chunk in enumerate(state.eval_chunks):
@@ -509,15 +512,16 @@ def dashboard(state: RunState, height: int, width: int) -> RenderableType:
         head.append(f"   ✓ completed in {state.elapsed:.0f}s", style=f"bold {OK}")
     else:
         head.append(f"   {mmss(state.elapsed)}", style=f"bold {RUN}")
+    prompt = Text.assemble(("prompt  ", MUTED), short(state.prompt, width * 2 - 20))
 
     top = Table.grid(expand=True, padding=(0, 1))
     top.add_column(ratio=3)
     top.add_column(ratio=2)
     top.add_row(steps_panel(state), session_panel(state))
 
-    parts: list[RenderableType] = [head, top, llm_line(state)]
+    parts: list[RenderableType] = [head, prompt, top, llm_line(state)]
     current = state.current
-    detail_rows = max(height - 22 - len(state.steps), 3)
+    detail_rows = max(height - 24 - len(state.steps), 3)
     if state.error:
         parts.append(error_panel(state.error))
     elif (
@@ -526,6 +530,13 @@ def dashboard(state: RunState, height: int, width: int) -> RenderableType:
         and not state.done
     ):
         parts.append(evaluation_progress(state, width))
+    elif state.done and not any((state.response or {}).values()):
+        parts.append(
+            Text(
+                "Nothing was executed: no tool fits this request, and the response is empty.",
+                style="bold",
+            )
+        )
     elif state.last_result:
         parts.append(
             artifact_preview(*state.last_result, rows=detail_rows, width=width)
@@ -533,13 +544,13 @@ def dashboard(state: RunState, height: int, width: int) -> RenderableType:
     return Group(*parts)
 
 
-# ── 5. results ───────────────────────────────────────────────────────────────
+# ── 4. outputs ───────────────────────────────────────────────────────────────
 
 
 def waiting(state: RunState, height: int, width: int) -> RenderableType:
     return Group(
         Text(
-            "The run is still in progress; results appear as soon as it completes.",
+            "The request is still running; its output appears as soon as it completes.",
             style=RUN,
         ),
         dashboard(state, height, width),
@@ -610,6 +621,30 @@ def acceptance_view(data: dict[str, Any], height: int, width: int) -> Renderable
     return Group(*parts)
 
 
+def qus_table(data: dict[str, Any], ids: list[str]) -> Table:
+    evaluation = data.get("evaluation") or {}
+    table = Table(box=box.SIMPLE_HEAD, header_style="bold", expand=True)
+    table.add_column("id", style=ACCENT, no_wrap=True)
+    for criterion in QUS_CRITERIA:
+        table.add_column(_QUS_HEADERS[criterion], justify="center")
+    table.add_column("score", justify="right", style="bold")
+    for index, (story, result) in enumerate(evaluation.get("qus_results") or []):
+        passed = sum(1 for c in QUS_CRITERIA if result.get(c))
+        cells = [
+            Text("✓", style=f"bold {OK}")
+            if result.get(c)
+            else Text("✗", style=f"bold {BAD}")
+            for c in QUS_CRITERIA
+        ]
+        score_style = OK if passed >= 7 else RUN if passed >= 5 else BAD
+        table.add_row(
+            ids[index] if index < len(ids) else str(index + 1),
+            *cells,
+            Text(f"{passed}/8", style=score_style),
+        )
+    return table
+
+
 def evaluation_view(
     data: dict[str, Any], state: RunState, width: int
 ) -> RenderableType:
@@ -621,7 +656,7 @@ def evaluation_view(
         Group(
             Text(f"{evaluation.get('coverage', 0):.0%}", style=f"bold {OK}"),
             Text("coverage", style="bold"),
-            Text("brief paragraphs justified\nby at least one story", style=MUTED),
+            Text("text paragraphs justified\nby at least one story", style=MUTED),
         ),
         Group(
             Text(f"{evaluation.get('correctness', 0):.0%}", style=f"bold {OK}"),
@@ -630,28 +665,34 @@ def evaluation_view(
         ),
     )
 
-    qus = evaluation.get("qus") or {}
-    bars = Table.grid(padding=(0, 1))
-    bars.add_column(style="bold", no_wrap=True)
-    bars.add_column()
-    bars.add_column(justify="right")
-    for criterion in QUS_CRITERIA:
-        if criterion in qus:
-            bars.add_row(
-                criterion.replace("_", " "),
-                bar(qus[criterion]),
-                f"{qus[criterion]:.0%}",
-            )
+    results = evaluation.get("qus_results") or []
+    quality: RenderableType
+    if len(results) <= 6:
+        # few stories: the verdict on every criterion for every story
+        quality = qus_table(data, [str(s) for s in state.eval_stories])
+    else:
+        qus = evaluation.get("qus") or {}
+        bars = Table.grid(padding=(0, 1))
+        bars.add_column(style="bold", no_wrap=True)
+        bars.add_column()
+        bars.add_column(justify="right")
+        for criterion in QUS_CRITERIA:
+            if criterion in qus:
+                bars.add_row(
+                    criterion.replace("_", " "),
+                    bar(qus[criterion]),
+                    f"{qus[criterion]:.0%}",
+                )
+        quality = Group(
+            Text("share of stories passing each criterion", style=MUTED), bars
+        )
 
-    left = Group(
+    parts: list[RenderableType] = [
         headline,
         Text(),
-        Text(
-            "Quality User Story (QUS) criteria · share of stories passing", style="bold"
-        ),
-        bars,
-    )
-    parts: list[RenderableType] = [left]
+        Text("Quality User Story (QUS) criteria", style="bold"),
+        quality,
+    ]
     if state.eval_chunks:
         parts.append(
             Panel(
@@ -788,124 +829,7 @@ def nfr_view(
     return Group(*parts)
 
 
-# ── 6. your own stories ──────────────────────────────────────────────────────
-
-
-def own_stories_input(scenario: Scenario) -> RenderableType:
-    table = Table(box=box.SIMPLE_HEAD, expand=True, header_style="bold")
-    table.add_column("id", style=ACCENT, no_wrap=True)
-    table.add_column("Human-written user story", ratio=1)
-    for story in scenario.own_stories:
-        table.add_row(story.id, story.text)
-    payload = {
-        "prompt": scenario.own_stories_prompt,
-        "text": "‹the same brief›",
-        "user_stories": f"‹the {len(scenario.own_stories)} stories above, as {{id, text}} objects›",
-    }
-    return Group(
-        Text(
-            "Same endpoint, different request: we bring our own stories. Two are good, two are deliberately flawed.",
-            style="bold",
-        ),
-        table,
-        Panel(envelope(payload), title="[bold]POST /agent/", border_style=MUTED),
-    )
-
-
-def qus_table(data: dict[str, Any], ids: list[str]) -> Table:
-    evaluation = data.get("evaluation") or {}
-    table = Table(box=box.SIMPLE_HEAD, header_style="bold", expand=True)
-    table.add_column("id", style=ACCENT, no_wrap=True)
-    for criterion in QUS_CRITERIA:
-        table.add_column(criterion.replace("_", "\n", 1), justify="center")
-    table.add_column("score", justify="right", style="bold")
-    for index, (story, result) in enumerate(evaluation.get("qus_results") or []):
-        passed = sum(1 for c in QUS_CRITERIA if result.get(c))
-        cells = [
-            Text("✓", style=f"bold {OK}")
-            if result.get(c)
-            else Text("✗", style=f"bold {BAD}")
-            for c in QUS_CRITERIA
-        ]
-        score_style = OK if passed >= 7 else RUN if passed >= 5 else BAD
-        table.add_row(
-            ids[index] if index < len(ids) else str(index + 1),
-            *cells,
-            Text(f"{passed}/8", style=score_style),
-        )
-    return table
-
-
-def own_stories_run(
-    state: RunState,
-    scenario: Scenario,
-    features: dict[str, str],
-    height: int,
-    width: int,
-) -> RenderableType:
-    ids = [s.id for s in scenario.own_stories]
-    plan: RenderableType
-    if state.plan is None:
-        plan = Spinner("dots", text=Text(" planning…", style=RUN))
-    else:
-        plan = Group(
-            Text("The plan", style="bold"),
-            Padding(pipeline(state.plan, features), (0, 0, 0, 2)),
-        )
-    parts: list[RenderableType] = [plan, llm_line(state)]
-    if state.error:
-        parts.append(error_panel(state.error))
-    elif state.done and state.response:
-        evaluation = state.response.get("evaluation") or {}
-        parts.append(qus_table(state.response, ids))
-        parts.append(
-            Text.assemble(
-                ("coverage of the brief ", MUTED),
-                (f"{evaluation.get('coverage', 0):.0%}", "bold"),
-                ("   correctness ", MUTED),
-                (f"{evaluation.get('correctness', 0):.0%}", "bold"),
-                (f"   · completed in {state.elapsed:.0f}s", MUTED),
-            )
-        )
-    elif state.eval_chunks:
-        parts.append(evaluation_progress(state, width))
-    return Group(*parts)
-
-
-# ── 7. out of scope ──────────────────────────────────────────────────────────
-
-
-def off_topic_view(state: RunState, features: dict[str, str]) -> RenderableType:
-    parts: list[RenderableType] = [
-        Panel(
-            Text(state.prompt, style="bold"), title="[bold]Request", border_style=MUTED
-        ),
-    ]
-    if state.error:
-        parts.append(error_panel(state.error))
-    elif state.plan is None:
-        parts.append(Spinner("dots", text=Text(" planning…", style=RUN)))
-    else:
-        parts.append(
-            Group(
-                Text("The plan", style="bold"),
-                Padding(pipeline(state.plan, features), (0, 0, 1, 2)),
-            )
-        )
-    if state.done and state.response is not None:
-        produced = [key for key, value in state.response.items() if value]
-        parts.append(
-            Text(
-                "Nothing was executed: no tool fits, and the response carries no artefacts."
-                if not produced
-                else f"Artefacts produced: {', '.join(produced)}",
-                style="bold",
-            )
-        )
-    return Group(*parts)
-
-
-# ── 8. audience ──────────────────────────────────────────────────────────────
+# ── 5. audience ──────────────────────────────────────────────────────────────
 
 
 def audience_view(
@@ -949,10 +873,10 @@ def audience_view(
     return Group(*parts)
 
 
-# ── 9. closing ───────────────────────────────────────────────────────────────
+# ── 6. closing ───────────────────────────────────────────────────────────────
 
 
-def closing_view(runs: list[RunState], main: dict[str, Any] | None) -> RenderableType:
+def closing_view(runs: list[RunState]) -> RenderableType:
     llm_calls = sum(r.llm_done for r in runs)
     tokens_in = sum(
         r.input_tokens + (r.plan_tokens[0] if r.plan_tokens else 0) for r in runs
@@ -960,14 +884,16 @@ def closing_view(runs: list[RunState], main: dict[str, Any] | None) -> Renderabl
     tokens_out = sum(
         r.output_tokens + (r.plan_tokens[1] if r.plan_tokens else 0) for r in runs
     )
-    main = main or {}
 
     def count(key: str, inner: str) -> int:
-        return len((main.get(key) or {}).get(inner, []))
+        return sum(
+            len(((r.response or {}).get(key) or {}).get(inner, [])) for r in runs
+        )
 
     table = Table.grid(padding=(0, 3))
     table.add_column(justify="right", style=f"bold {OK}")
     table.add_column()
+    table.add_row(str(len(runs)), "requests to POST /agent/")
     table.add_row(str(count("user_stories", "user_stories")), "user stories")
     table.add_row(
         str(count("acceptance_criteria", "results")), "stories with acceptance criteria"
@@ -977,7 +903,6 @@ def closing_view(runs: list[RunState], main: dict[str, Any] | None) -> Renderabl
         str(count("nf_requirements", "nf_requirements")),
         "performance non-functional requirements",
     )
-    table.add_row(str(len(runs)), "agent runs in this demo")
     table.add_row(
         str(llm_calls),
         f"LLM calls · {tokens(tokens_in)} tokens in · {tokens(tokens_out)} out",

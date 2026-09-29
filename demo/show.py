@@ -12,8 +12,8 @@ from rich.text import Text
 
 from demo import views
 from demo.backend import Backend, DemoError, LiveBackend, ReplayBackend
+from demo.examples import Example, Showcase
 from demo.keys import BACK, NEXT, QUIT, KeyReader
-from demo.scenario import Scenario
 from demo.state import RunState
 
 MIN_WIDTH, MIN_HEIGHT = 100, 30
@@ -26,15 +26,29 @@ Start KIO3 with tracing enabled (from the repository root):
 or play the recorded show offline:
   uv run python -m demo --replay"""
 
+# response field → output slide name, in the order they are shown
+OUTPUTS = [
+    ("user_stories", "User stories"),
+    ("acceptance_criteria", "Acceptance criteria"),
+    ("evaluation", "Quality evaluation"),
+    ("requirements", "Functional requirements"),
+    ("nf_requirements", "Performance requirements"),
+]
+
 
 @dataclass
 class Slide:
+    section: str
     name: str
     view: Callable[[], RenderableType]
     enter: Callable[[], None] | None = None
     blocking: Callable[[], bool] | None = None
-    block_hint: str = "the run is still in progress"
+    block_hint: str = "the request is still running"
     interactive: Callable[[], Any] | None = None
+    skip: Callable[[], bool] | None = None
+
+    def skipped(self) -> bool:
+        return bool(self.skip and self.skip())
 
 
 class Show:
@@ -42,7 +56,7 @@ class Show:
         self,
         console: Console,
         backend: Backend,
-        scenario: Scenario,
+        showcase: Showcase,
         keys: KeyReader,
         *,
         auto: float | None,
@@ -50,7 +64,7 @@ class Show:
     ) -> None:
         self.console = console
         self.backend = backend
-        self.scenario = scenario
+        self.showcase = showcase
         self.keys = keys
         self.auto = auto
         self.audience_enabled = audience
@@ -102,7 +116,7 @@ class Show:
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
-    def result(
+    def output(
         self, label: str, render: Callable[[dict[str, Any]], RenderableType]
     ) -> RenderableType:
         state = self.run_state(label)
@@ -112,105 +126,87 @@ class Show:
             return views.waiting(state, self.height, self.width)
         return render(state.response)
 
+    def render_output(self, field: str, label: str) -> RenderableType:
+        h, w = self.height, self.width
+        state = self.run_state(label)
+        match field:
+            case "user_stories":
+                return self.output(label, lambda d: views.stories_view(d, h, w))
+            case "acceptance_criteria":
+                return self.output(label, lambda d: views.acceptance_view(d, h, w))
+            case "evaluation":
+                return self.output(label, lambda d: views.evaluation_view(d, state, w))
+            case "requirements":
+                return self.output(label, lambda d: views.requirement_view(d, h, w))
+            case _:
+                return self.output(
+                    label, lambda d: views.nfr_view(d, state.nfr_rationale, h, w)
+                )
+
     # ── slides ───────────────────────────────────────────────────────────────
 
-    def build_slides(self) -> list[Slide]:
-        s = self.scenario
-        h = lambda: self.height  # noqa: E731
-        main = lambda: self.run_state("main")  # noqa: E731
-        own = lambda: self.run_state("own_stories")  # noqa: E731
-        off = lambda: self.run_state("off_topic")  # noqa: E731
+    def example_slides(self, number: int, example: Example) -> list[Slide]:
+        label = f"example-{number}"
+        section = f"Example {number}/{len(self.showcase.examples)}"
+        run = lambda: self.run_state(label)  # noqa: E731
+
+        def no_output(field: str) -> Callable[[], bool]:
+            # decided once the request is over: no slide for empty outputs
+            return lambda: run().done and not (run().response or {}).get(field)
 
         slides = [
             Slide(
-                "Toolbox",
-                lambda: views.toolbox(
-                    self.health, self.tools, self.backend.description, h()
-                ),
-            ),
-            Slide("Input", lambda: views.input_view(s, h())),
-            Slide(
-                "Planning",
-                lambda: views.planning_view(main(), self.tools, h()),
-                enter=lambda: self.start_run(
-                    "main", {"prompt": s.main_prompt, "text": s.brief}
-                ),
+                section, example.title, lambda: views.request_view(example, self.height)
             ),
             Slide(
-                "Live execution",
-                lambda: views.dashboard(main(), h(), self.width),
-                blocking=lambda: not main().done,
-                block_hint="running… results are available when it completes",
-            ),
-            Slide(
-                "User stories",
-                lambda: self.result(
-                    "main", lambda d: views.stories_view(d, h(), self.width)
-                ),
-            ),
-            Slide(
-                "Acceptance criteria",
-                lambda: self.result(
-                    "main", lambda d: views.acceptance_view(d, h(), self.width)
-                ),
-            ),
-            Slide(
-                "Quality evaluation",
-                lambda: self.result(
-                    "main", lambda d: views.evaluation_view(d, main(), self.width)
-                ),
-            ),
-            Slide(
-                "Functional requirements",
-                lambda: self.result(
-                    "main", lambda d: views.requirement_view(d, h(), self.width)
-                ),
-            ),
-            Slide(
-                "Performance requirements",
-                lambda: self.result(
-                    "main",
-                    lambda d: views.nfr_view(d, main().nfr_rationale, h(), self.width),
-                ),
-            ),
-            Slide(
-                "Your own stories",
-                lambda: views.own_stories_input(s),
-                enter=lambda: self.start_run(
-                    "own_stories",
-                    {
-                        "prompt": s.own_stories_prompt,
-                        "text": s.brief,
-                        "user_stories": [
-                            {"id": st.id, "text": st.text} for st in s.own_stories
-                        ],
-                    },
-                ),
-            ),
-            Slide(
-                "Evaluating your stories",
-                lambda: views.own_stories_run(own(), s, self.features, h(), self.width),
-                blocking=lambda: not own().done,
-            ),
-            Slide(
-                "Out of scope",
-                lambda: views.off_topic_view(off(), self.features),
-                enter=lambda: self.start_run(
-                    "off_topic", {"prompt": s.off_topic_prompt}
-                ),
-                blocking=lambda: not off().done,
+                section,
+                "Running",
+                lambda: views.dashboard(run(), self.height, self.width),
+                enter=lambda: self.start_run(label, example.payload),
+                blocking=lambda: not run().done,
+                block_hint="running… the output is shown when it completes",
             ),
         ]
+        for field, name in OUTPUTS:
+            slides.append(
+                Slide(
+                    section,
+                    f"Output · {name}",
+                    lambda field=field: self.render_output(field, label),
+                    skip=no_output(field),
+                )
+            )
+        return slides
+
+    def build_slides(self) -> list[Slide]:
+        slides = [
+            Slide(
+                "Intro",
+                "What POST /agent/ can do",
+                lambda: views.toolbox(
+                    self.health, self.tools, self.backend.description, self.height
+                ),
+            ),
+            Slide(
+                "Intro",
+                "How a request is handled",
+                lambda: views.how_it_works(self.tools, self.height, self.width),
+            ),
+        ]
+        for number, example in enumerate(self.showcase.examples, start=1):
+            slides += self.example_slides(number, example)
+
         if self.audience_enabled and (
             not self.replay or self.backend.recorded_prompts("plan", "audience")  # type: ignore[attr-defined]
         ):
             slides.append(
                 Slide(
+                    "Try it",
                     "Ask the planner",
                     lambda: views.audience_view(
                         self.audience_buffer,
                         self.audience_typing,
-                        s.audience_examples,
+                        self.showcase.audience_examples,
                         self.audience_history,
                         self.features,
                     ),
@@ -220,10 +216,20 @@ class Show:
         slides.append(
             Slide(
                 "Wrap-up",
-                lambda: views.closing_view(list(self.runs.values()), main().response),
+                "Summary",
+                lambda: views.closing_view(list(self.runs.values())),
             )
         )
         return slides
+
+    def neighbour(self, index: int, step: int) -> int | None:
+        """The next slide in direction ``step`` that is not skipped."""
+        index += step
+        while 0 <= index < len(self.slides):
+            if not self.slides[index].skipped():
+                return index
+            index += step
+        return None
 
     # ── rendering ────────────────────────────────────────────────────────────
 
@@ -239,15 +245,20 @@ class Show:
             hint = self.flash[0]
         elif slide.blocking and slide.blocking():
             hint = slide.block_hint
-        next_name = (
-            self.slides[self.index + 1].name
-            if self.index + 1 < len(self.slides)
-            else None
-        )
+        after = self.neighbour(self.index, 1)
+        next_name = None
+        if after is not None:
+            upcoming = self.slides[after]
+            same_section = upcoming.section == slide.section
+            next_name = (
+                upcoming.name
+                if same_section
+                else f"{upcoming.section} · {upcoming.name}"
+            )
         return views.frame(
-            self.scenario.title,
-            f"{self.index + 1}/{len(self.slides)} · {slide.name}",
-            self.backend.description,
+            self.showcase.title,
+            f"{slide.section} · {slide.name}",
+            "replay" if self.replay else "live",  # details are in the preflight
             body,
             views.footer(
                 next_name,
@@ -286,7 +297,12 @@ class Show:
 
     async def audience(self) -> None:
         if self.replay:
-            await self._audience_replay()
+            await self._audience_scripted(
+                self.backend.recorded_prompts("plan", "audience")  # type: ignore[attr-defined]
+            )
+            return
+        if self.auto is not None:  # unattended: nobody is there to type
+            await self._audience_scripted(self.showcase.audience_examples[:1])
             return
 
         self.audience_typing = True
@@ -324,18 +340,17 @@ class Show:
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
-    async def _audience_replay(self) -> None:
-        prompts = self.backend.recorded_prompts("plan", "audience")  # type: ignore[attr-defined]
+    async def _audience_scripted(self, prompts: list[str]) -> None:
         for prompt in prompts:
             self.audience_typing = True
             self.audience_buffer = ""
-            for char in prompt:  # recorded requests are "typed" again
+            for char in prompt:  # the request is "typed" on screen
                 self.audience_buffer += char
                 await asyncio.sleep(0.035)
             self.audience_buffer = ""
             self.audience_typing = False
             self._plan_for_audience(prompt)
-            action = await self.next_action(Slide("audience", lambda: Text()))
+            action = await self.next_action(Slide("", "", lambda: Text()))
             if action == "quit":
                 raise KeyboardInterrupt
             if action == "back":
@@ -372,6 +387,7 @@ class Show:
             warn=True,
         )
         check(True, "mode", self.backend.description)
+        check(True, "examples", f"{len(self.showcase.examples)} requests to show")
 
         try:
             self.health = await self.backend.health()
@@ -423,22 +439,24 @@ class Show:
         ) as live:
             ticker = asyncio.create_task(self._tick(live))
             try:
-                while self.index < len(self.slides):
+                while True:
                     slide = self.slides[self.index]
                     if slide.enter and self.index not in self.entered:
                         self.entered.add(self.index)
                         slide.enter()
                     if slide.interactive:
                         await slide.interactive()
-                        self.index += 1
-                        continue
-                    action = await self.next_action(slide)
+                        action = "next"
+                    else:
+                        action = await self.next_action(slide)
                     if action == "quit":
                         break
-                    if action == "back":
-                        self.index = max(0, self.index - 1)
-                    else:
-                        self.index += 1
+                    target = self.neighbour(self.index, -1 if action == "back" else 1)
+                    if target is None:
+                        if action == "back":
+                            continue
+                        break  # past the last slide
+                    self.index = target
             finally:
                 ticker.cancel()
                 for task in list(self.tasks):

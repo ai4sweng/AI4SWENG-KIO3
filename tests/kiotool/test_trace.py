@@ -18,7 +18,7 @@ from src.services.llm_factory import LLMFactory
 from src.services.repositories.user_story_repository import UserStoryRepository
 from tests.conftest import MockLLMFactory, MockUserStoryRepository
 
-BRIEF = "The DMA reads n elements from memory.\n\nElements are streamed out via AXI."
+TEXT = "Users can create notes.\n\nUsers can share a note with a colleague."
 
 
 class _FakeUsage:
@@ -52,8 +52,8 @@ class _FakeLLM:
         if response_format is GeneratedUserStories:
             return response_format(
                 user_stories=[
-                    "As an engineer, I want to set n so that I control the transfer.",
-                    "As an integrator, I want an AXI-Stream output so that I can chain IPs.",
+                    "As a user, I want to create notes so that I remember things.",
+                    "As a user, I want to share a note so that a colleague can read it.",
                 ]
             )
         # QUS evaluation: every criterion satisfied
@@ -124,7 +124,7 @@ async def test_agent_run_emits_internals(monkeypatch: pytest.MonkeyPatch) -> Non
                 response = await client.post(
                     "/agent/",
                     json={
-                        "payload": {"prompt": "stories, then evaluate", "text": BRIEF}
+                        "payload": {"prompt": "stories, then evaluate", "text": TEXT}
                     },
                 )
             await asyncio.sleep(0)

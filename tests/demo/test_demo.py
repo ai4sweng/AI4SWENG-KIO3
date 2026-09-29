@@ -8,7 +8,8 @@ from rich.console import Console
 
 from demo import views
 from demo.backend import DemoError, ReplayBackend
-from demo.scenario import load_scenario
+from demo.examples import load_examples
+from demo.show import Show
 from demo.state import RunState
 
 PLAN = ["generate_user_stories", "evaluate_user_stories"]
@@ -142,17 +143,60 @@ def test_run_state_folds_trace_events() -> None:
 
 def test_nfr_fields_parses_the_template() -> None:
     fields = views.nfr_fields(
-        "ID: PERF-NFR-001\nTitle: Clock\nStatement: It shall run at 200 MHz.\nTarget value: >= 200 MHz"
+        "ID: PERF-NFR-001\nTitle: Search\nStatement: Search shall answer within 1 s.\nTarget value: <= 1 s"
     )
     assert fields["id"] == "PERF-NFR-001"
-    assert fields["statement"] == "It shall run at 200 MHz."
-    assert fields["target value"] == ">= 200 MHz"
+    assert fields["statement"] == "Search shall answer within 1 s."
+    assert fields["target value"] == "<= 1 s"
     assert views.nfr_summary("plain text requirement") == "plain text requirement"
+
+
+def test_examples_are_request_payloads() -> None:
+    showcase = load_examples()
+
+    assert showcase.examples
+    assert showcase.audience_examples
+    for example in showcase.examples:
+        payload = example.payload
+        assert payload["prompt"] == example.prompt
+        assert set(payload) <= {"prompt", "text", "user_stories"}
+        for story in payload.get("user_stories", []):
+            assert set(story) == {"id", "text"}
+
+
+def test_output_slides_are_skipped_when_the_response_lacks_them(
+    tmp_path: Path,
+) -> None:
+    showcase = load_examples()
+    recording = tmp_path / "empty.jsonl"
+    recording.write_text("")
+    show = Show(
+        Console(),
+        ReplayBackend(recording, speed=1),
+        showcase,
+        keys=None,  # type: ignore[arg-type]
+        auto=None,
+        audience=False,
+    )
+    slides = show.example_slides(1, showcase.examples[0])
+    outputs = [s for s in slides if s.skip is not None]
+
+    assert not any(s.skipped() for s in outputs)  # not decided while running
+
+    state = _state()
+    state.finish(RESPONSE)
+    show.runs["example-1"] = state
+    shown = [s.name for s in outputs if not s.skipped()]
+    assert shown == [
+        "Output · User stories",
+        "Output · Quality evaluation",
+        "Output · Performance requirements",
+    ]
 
 
 @pytest.mark.parametrize(("width", "height"), [(100, 30), (140, 40)])
 def test_views_render_within_the_screen(width: int, height: int) -> None:
-    scenario = load_scenario()
+    showcase = load_examples()
     state = _state()
     body_height, body_width = height - 5, width - 2
     tools = {
@@ -165,13 +209,13 @@ def test_views_render_within_the_screen(width: int, height: int) -> None:
     }
     renderables = [
         views.toolbox({"status": "ok"}, tools, "live", body_height),
-        views.input_view(scenario, body_height),
-        views.planning_view(state, tools, body_height),
+        views.how_it_works(tools, body_height, body_width),
+        *(views.request_view(e, body_height) for e in showcase.examples),
         views.dashboard(state, body_height, body_width),
         views.stories_view(RESPONSE, body_height, body_width),
         views.evaluation_view(RESPONSE, state, body_width),
         views.nfr_view(RESPONSE, "because", body_height, body_width),
-        views.own_stories_input(scenario),
+        views.closing_view([state]),
     ]
     console = Console(width=body_width, force_terminal=True)
     for renderable in renderables:
@@ -193,7 +237,7 @@ def test_replay_serves_recorded_calls_in_scene_order(tmp_path: Path) -> None:
         },
         {
             "call": "run",
-            "label": "main",
+            "label": "example-1",
             "payload": {"prompt": "p"},
             "events": [{"dt": 0.0, "e": e} for e in EVENTS],
             "result": RESPONSE,
@@ -201,7 +245,7 @@ def test_replay_serves_recorded_calls_in_scene_order(tmp_path: Path) -> None:
         },
         {
             "call": "run",
-            "label": "off_topic",
+            "label": "example-2",
             "payload": {"prompt": "x"},
             "events": [],
             "error": "500 boom",
@@ -214,11 +258,11 @@ def test_replay_serves_recorded_calls_in_scene_order(tmp_path: Path) -> None:
     async def play() -> RunState:
         assert await backend.health() == {"status": "ok"}
         state = RunState(prompt="p")
-        state.finish(await backend.run({"prompt": "p"}, "main", state.apply))
+        state.finish(await backend.run({"prompt": "p"}, "example-1", state.apply))
         with pytest.raises(DemoError, match="boom"):
-            await backend.run({"prompt": "x"}, "off_topic", state.apply)
+            await backend.run({"prompt": "x"}, "example-2", state.apply)
         with pytest.raises(DemoError):
-            await backend.run({"prompt": "p"}, "own_stories", state.apply)
+            await backend.run({"prompt": "p"}, "example-3", state.apply)
         return state
 
     state = asyncio.run(play())

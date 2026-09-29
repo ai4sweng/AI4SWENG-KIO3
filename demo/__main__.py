@@ -1,4 +1,4 @@
-"""KIO3 plenary demo: a live, presenter-paced look inside POST /agent/.
+"""KIO3 demo: example requests to POST /agent/, live, with the internals on screen.
 
 uv run python -m demo                   # live (needs KIO3 with DEMO_TRACE=true)
 uv run python -m demo --replay          # offline, replays demo/fallback.jsonl
@@ -13,7 +13,7 @@ from rich.console import Console
 
 from demo.backend import LiveBackend, Recorder, ReplayBackend, new_recording_path
 from demo.keys import KeyReader
-from demo.scenario import DEFAULT_SCENARIO, load_scenario
+from demo.examples import DEFAULT_EXAMPLES, load_examples
 from demo.show import Show
 
 FALLBACK = Path(__file__).parent / "fallback.jsonl"
@@ -55,10 +55,10 @@ def parse_args() -> argparse.Namespace:
         "--no-record", action="store_true", help="do not record the live show"
     )
     parser.add_argument(
-        "--scenario",
+        "--examples",
         type=Path,
-        default=DEFAULT_SCENARIO,
-        help="inputs of the show (TOML)",
+        default=DEFAULT_EXAMPLES,
+        help="the example requests to show (TOML)",
     )
     return parser.parse_args()
 
@@ -72,7 +72,7 @@ def _relative(path: Path) -> Path:
 
 async def main(args: argparse.Namespace) -> int:
     console = Console()
-    scenario = load_scenario(args.scenario)
+    showcase = load_examples(args.examples)
 
     if args.replay:
         if not args.replay.exists():
@@ -90,7 +90,7 @@ async def main(args: argparse.Namespace) -> int:
             show = Show(
                 console,
                 backend,
-                scenario,
+                showcase,
                 keys,
                 auto=args.auto,
                 audience=not args.no_audience,
