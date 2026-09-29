@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -15,15 +15,27 @@ from rich.table import Table
 from rich.text import Text
 
 from kio3_cli import views
-from kio3_cli.backend import Backend, Kio3Error, LiveBackend, RecordedStep
+from kio3_cli.backend import (
+    PROPOSAL_SUFFIX,
+    Backend,
+    Kio3Error,
+    LiveBackend,
+    RecordedStep,
+)
 from kio3_cli.keys import KeyReader
 from kio3_cli.state import RunState
 
 TITLE = "KIO3"
-PROMPT = "\001\033[1;36m\002kio3 ›\001\033[0m\002 "  # \001 \002: invisible to readline
+
+# keys that accept the plan on the confirmation screen (clickers send → / PgDn)
+RUN_KEYS = ("enter", "right", "pgdn", "y")
 
 COMMANDS = [
-    ("<request>", "send a request to POST /agent/ and watch it being processed"),
+    (
+        "<request>",
+        "the planner proposes a plan, you confirm it, then watch it run live",
+    ),
+    ("/mode [confirm|auto]", "confirm each plan before it runs (default), or not"),
     ("/text", "attach an input text: paste it, then a line with only '.'"),
     ("/load FILE", "attach an input text from a file"),
     ("/stories FILE", "attach user stories: one per line, or a JSON list"),
@@ -35,6 +47,14 @@ COMMANDS = [
     ("/help", "this list"),
     ("/quit", "stop KIO3 and exit (Ctrl-D works too)"),
 ]
+
+
+def prompt_for(mode: str) -> str:
+    def esc(code: str) -> str:
+        return f"\001\033[{code}m\002"  # \001 \002: invisible to readline
+
+    shown = "" if mode == "confirm" else f" {esc('2')}(auto){esc('0')}"
+    return f"{esc('1;36')}kio3{esc('0')}{shown} {esc('1;36')}›{esc('0')} "
 
 
 def describe_inputs(payload: dict[str, Any], source: str = "") -> str:
@@ -81,6 +101,15 @@ def parse_stories(raw: str, is_json: bool) -> list[dict[str, str]]:
 
 
 @dataclass
+class _Confirmation:
+    started: float
+    proposal: list[str] | None = None
+    seconds: float = 0.0
+    error: str | None = None
+    off: set[int] = field(default_factory=set)
+
+
+@dataclass
 class _Pager:
     pages: list[tuple[str, list]]  # title, rendered lines
     index: int = 0
@@ -106,6 +135,7 @@ class Repl:
         self.text_source = ""
         self.stories: list[dict[str, str]] = []
 
+        self.mode = "confirm"  # or "auto": run without confirming the plan
         self.requests = 0
         self.steps = 0
         self.last: tuple[int, RunState, dict[str, Any]] | None = None
@@ -174,6 +204,13 @@ class Repl:
                     ),
                 )
             )
+            self.console.print(
+                Text(
+                    "The planner proposes a plan first: you confirm it (or switch "
+                    "steps off), then it runs. /mode auto skips the confirmation.",
+                    style=views.MUTED,
+                )
+            )
         self.console.print(
             Text("/help lists the commands · /quit or Ctrl-D exits", style=views.MUTED)
         )
@@ -206,10 +243,10 @@ class Repl:
                 Text("end of the recording · /quit to exit", style=views.MUTED)
             )
         if not self.replay_steps:
-            return input(PROMPT)
+            return input(prompt_for(self.mode))
         step = self.replay_steps[0]
         shown = step.prompt if step.call == "run" else f"/plan {step.prompt}"
-        typed = input(f"{PROMPT}\001\033[2m\002{shown}\001\033[0m\002  ")
+        typed = input(f"{prompt_for(self.mode)}\001\033[2m\002{shown}\001\033[0m\002  ")
         if typed.strip():
             return typed  # a command typed by the presenter
         return shown
@@ -242,6 +279,8 @@ class Repl:
             case "clear":
                 self.text, self.text_source, self.stories = None, "", []
                 self.print_inputs()
+            case "mode":
+                self.set_mode(arg)
             case "plan":
                 self.plan(arg)
             case "tools":
@@ -253,6 +292,19 @@ class Repl:
             case _:
                 self.error(f"unknown command /{name} (see /help)")
         return True
+
+    def set_mode(self, arg: str) -> None:
+        if arg and arg not in ("confirm", "auto"):
+            self.error("usage: /mode [confirm|auto]")
+            return
+        self.mode = arg or ("auto" if self.mode == "confirm" else "confirm")
+        explained = {
+            "confirm": "each plan is shown for confirmation before it runs",
+            "auto": "requests run directly, without confirming the plan",
+        }
+        self.console.print(
+            Text(f"mode · {self.mode}: {explained[self.mode]}", style=views.MUTED)
+        )
 
     def error(self, message: str) -> None:
         self.console.print(Text(f"✗ {message}", style=views.BAD))
@@ -329,31 +381,50 @@ class Repl:
             self.error("no more recorded requests: /quit to exit")
             return
         if recorded:
-            payload, label = recorded.payload, recorded.label
-            source = ""
+            payload, label, source = recorded.payload, recorded.label, ""
+            proposal = recorded.proposal
         else:
             self.steps += 1
             payload = {"prompt": prompt, "text": self.text or prompt}
             if self.stories:
                 payload["user_stories"] = self.stories
             label, source = f"step-{self.steps}", self.text_source
+            proposal = label + PROPOSAL_SUFFIX if self.mode == "confirm" else None
 
         self.requests += 1
         number = self.requests
         state = RunState(prompt=payload["prompt"])
         inputs = describe_inputs(payload, source)
         try:
-            self.runner.run(self.watch(number, state, payload, label, inputs))
-        except KeyboardInterrupt:
-            self.console.print(
-                Text(
-                    f"■ #{number} stopped following: KIO3 may still finish it in the background",
-                    style=views.MUTED,
+            if proposal:
+                outcome = self.runner.run(
+                    self.confirm_and_follow(
+                        number, state, payload, label, inputs, proposal, bool(recorded)
+                    )
                 )
-            )
-            return
-        self.last = (number, state, payload)
-        self.console.print(views.run_summary(number, state))
+            else:
+                outcome = self.runner.run(
+                    self.watch(number, state, payload, label, inputs)
+                )
+        except KeyboardInterrupt:
+            outcome = "interrupted"
+        match outcome:
+            case "ran":
+                self.last = (number, state, payload)
+                self.console.print(views.run_summary(number, state))
+            case "nothing to run":
+                self.console.print(
+                    Text(f"■ #{number} no tool fits this request", style=views.MUTED)
+                )
+            case "cancelled":
+                self.console.print(
+                    Text(f"■ #{number} cancelled at the plan", style=views.MUTED)
+                )
+            case _:
+                note = ": KIO3 may still finish it" if state.session_id else ""
+                self.console.print(
+                    Text(f"■ #{number} interrupted{note}", style=views.MUTED)
+                )
 
     def plan(self, prompt: str) -> None:
         recorded = self.next_replay_step("plan")
@@ -441,7 +512,133 @@ class Repl:
         payload: dict[str, Any],
         label: str,
         inputs: str,
+    ) -> str:
+        """Run the request as the planner plans it (POST /agent/)."""
+        with KeyReader() as keys, self._live() as live:
+            ticker = asyncio.create_task(self._tick(live))
+            try:
+                await self._follow(keys, number, state, payload, label, inputs)
+                return "ran"
+            finally:
+                ticker.cancel()
+
+    async def confirm_and_follow(
+        self,
+        number: int,
+        state: RunState,
+        payload: dict[str, Any],
+        label: str,
+        inputs: str,
+        proposal_label: str,
+        replayed: bool,
+    ) -> str:
+        """Human in the loop: show the proposed plan, let the user trim and
+        confirm it, then run exactly that plan (POST /agent/execute)."""
+        ui = _Confirmation(started=time.monotonic())
+        model = self.tools["planner_model"]
+
+        def planning() -> str:
+            if ui.proposal is None:
+                waited = time.monotonic() - ui.started
+                return f"the planner ({model}) is choosing tools… {waited:4.1f}s"
+            return f"{model} · {ui.seconds:.1f}s"
+
+        def footer() -> Text:
+            if ui.proposal is None and ui.error is None:
+                return views.keys_hint(None, ("Ctrl-C", "back to the prompt"))
+            if ui.error or ui.proposal == ["unknown_tool"]:
+                return views.keys_hint(None, ("Enter", "back to the prompt"))
+            hint = None
+            if self.flash and time.monotonic() < self.flash[1]:
+                hint = self.flash[0]
+            if replayed:
+                return views.keys_hint(
+                    hint, ("Enter", "run the recorded choice"), ("n", "cancel")
+                )
+            kept = len(views.selected_plan(ui.proposal or [], ui.off))
+            last = len(ui.proposal or [])
+            return views.keys_hint(
+                hint,
+                ("Enter", f"run {kept} step{'s' * (kept != 1)}"),
+                ("1" if last == 1 else f"1–{last}", "switch a step off/on"),
+                ("n", "cancel"),
+            )
+
+        self.view = lambda: views.frame(
+            TITLE,
+            f"request #{number} · confirm the plan",
+            views.confirm_view(
+                payload["prompt"],
+                inputs,
+                self.tools,
+                ui.proposal,
+                ui.off,
+                planning(),
+                ui.error,
+                self.width,
+            ),
+            footer(),
+        )
+        with KeyReader() as keys, self._live() as live:
+            ticker = asyncio.create_task(self._tick(live))
+            try:
+                try:
+                    ui.proposal = await self.backend.plan(
+                        payload["prompt"], proposal_label
+                    )
+                except Kio3Error as exc:
+                    ui.error = str(exc)
+                ui.seconds = time.monotonic() - ui.started
+                if replayed and ui.proposal:
+                    confirmed = payload.get("plan") or []
+                    ui.off = {
+                        number
+                        for number, tool in enumerate(ui.proposal, start=1)
+                        if tool not in confirmed
+                    }
+                nothing_to_run = ui.error is not None or ui.proposal == ["unknown_tool"]
+
+                while True:
+                    key = await keys.get()
+                    if key in ("n", "q", "esc"):
+                        return "cancelled"
+                    if nothing_to_run:
+                        if key in RUN_KEYS:
+                            return "cancelled" if ui.error else "nothing to run"
+                        continue
+                    if key.isdigit() and not replayed:
+                        step = int(key)
+                        if 1 <= step <= len(ui.proposal or []):
+                            ui.off ^= {step}
+                        continue
+                    if key in RUN_KEYS:
+                        plan = views.selected_plan(ui.proposal or [], ui.off)
+                        if plan:
+                            break
+                        self.flash = (
+                            "switch at least one step on",
+                            time.monotonic() + 2,
+                        )
+
+                run_payload = payload if replayed else {**payload, "plan": plan}
+                await self._follow(
+                    keys, number, state, run_payload, label, inputs, "/agent/execute"
+                )
+                return "ran"
+            finally:
+                ticker.cancel()
+
+    async def _follow(
+        self,
+        keys: KeyReader,
+        number: int,
+        state: RunState,
+        payload: dict[str, Any],
+        label: str,
+        inputs: str,
+        endpoint: str = "/agent/",
     ) -> None:
+        """The live view of a running request, then its outputs."""
         pages: list[tuple[str, RenderableType]] = []
 
         def footer() -> Text:
@@ -464,41 +661,40 @@ class Repl:
             views.dashboard(state, inputs, self.height, self.width),
             footer(),
         )
-        with KeyReader() as keys, self._live() as live:
-            ticker = asyncio.create_task(self._tick(live))
-            run = asyncio.create_task(self.backend.run(payload, label, state.apply))
-            try:
-                while not run.done():
-                    key = asyncio.create_task(keys.get())
-                    done, _ = await asyncio.wait(
-                        {run, key}, return_when=asyncio.FIRST_COMPLETED
+        run = asyncio.create_task(
+            self.backend.run(payload, label, state.apply, endpoint)
+        )
+        try:
+            while not run.done():
+                key = asyncio.create_task(keys.get())
+                done, _ = await asyncio.wait(
+                    {run, key}, return_when=asyncio.FIRST_COMPLETED
+                )
+                if key in done:
+                    self.flash = (
+                        "still running… the outputs appear when it completes",
+                        time.monotonic() + 2,
                     )
-                    if key in done:
-                        self.flash = (
-                            "still running… the outputs appear when it completes",
-                            time.monotonic() + 2,
-                        )
-                    else:
-                        key.cancel()
-                try:
-                    state.finish(run.result())
-                except Kio3Error as exc:
-                    state.finish(None, str(exc))
-                if state.response:
-                    pages = views.output_pages(state.response, state, self.width)
+                else:
+                    key.cancel()
+            try:
+                state.finish(run.result())
+            except Kio3Error as exc:
+                state.finish(None, str(exc))
+            if state.response:
+                pages = views.output_pages(state.response, state, self.width)
 
-                while True:
-                    key_name = await keys.get()
-                    if key_name in ("q", "esc"):
-                        return
-                    if key_name in ("enter", "right", "space", "pgdn", "n"):
-                        if pages:
-                            await self._browse(keys, number, pages)
-                        return
-            finally:
-                ticker.cancel()
-                if not run.done():
-                    run.cancel()
+            while True:
+                key_name = await keys.get()
+                if key_name in ("q", "esc"):
+                    return
+                if key_name in ("enter", "right", "space", "pgdn", "n"):
+                    if pages:
+                        await self._browse(keys, number, pages)
+                    return
+        finally:
+            if not run.done():
+                run.cancel()
 
     async def _browse_only(
         self, number: int, pages: list[tuple[str, RenderableType]]

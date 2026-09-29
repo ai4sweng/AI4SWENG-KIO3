@@ -246,9 +246,12 @@ def steps_panel(state: RunState) -> Panel:
                 flow.append(", ".join(step.writes), style="bold")
             table.add_row("", flow, "", "")
 
-    title = f"[bold]Plan · {state.planner_model or 'planner'}"
-    if state.plan_seconds is not None:
-        title += f" · {state.plan_seconds:.1f}s"
+    if state.plan_confirmed:
+        title = "[bold]Plan · confirmed by the user"
+    else:
+        title = f"[bold]Plan · {state.planner_model or 'planner'}"
+        if state.plan_seconds is not None:
+            title += f" · {state.plan_seconds:.1f}s"
     return Panel(table, title=title, border_style=MUTED, padding=(0, 1))
 
 
@@ -410,7 +413,9 @@ def artifact_preview(tool: str, result: Any, rows: int, width: int) -> Renderabl
 
 def dashboard(state: RunState, inputs: str, height: int, width: int) -> RenderableType:
     head = Text()
-    head.append("POST /agent/", style="bold")
+    head.append(
+        "POST /agent/execute" if state.plan_confirmed else "POST /agent/", style="bold"
+    )
     if state.session_id:
         head.append(f"   session {state.session_id[:8]}…", style=MUTED)
     if state.done and not state.error:
@@ -451,6 +456,75 @@ def dashboard(state: RunState, inputs: str, height: int, width: int) -> Renderab
         parts.append(
             artifact_preview(*state.last_result, rows=detail_rows, width=width)
         )
+    return Group(*parts)
+
+
+# ── plan confirmation (human in the loop) ─────────────────────────────────────
+
+
+def selected_plan(plan: list[str], off: set[int]) -> list[str]:
+    """The plan without the steps (numbered from 1) the user switched off."""
+    return [tool for number, tool in enumerate(plan, start=1) if number not in off]
+
+
+def confirm_view(
+    prompt: str,
+    inputs: str,
+    tools: dict[str, Any],
+    proposal: list[str] | None,
+    off: set[int],
+    planning: str,
+    error: str | None,
+    width: int,
+) -> RenderableType:
+    request = Text.assemble(
+        ("request  ", MUTED),
+        short(prompt, width * 2 - 20),
+        ("\ninput    ", MUTED),
+        (inputs, MUTED),
+    )
+    parts: list[RenderableType] = [request, Text()]
+    if error:
+        parts.append(error_panel(error))
+    elif proposal is None:
+        parts.append(Spinner("dots", text=Text(f" {planning}", style=RUN)))
+    elif proposal == ["unknown_tool"]:
+        parts.append(
+            Text(
+                "The planner found no tool for this request: there is nothing to run.",
+                style="bold",
+            )
+        )
+    else:
+        descriptions = {
+            t["name"]: first_sentence(t["description"]) for t in tools["tools"]
+        }
+        table = Table.grid(padding=(0, 2))
+        table.add_column(no_wrap=True)
+        table.add_column(style=ACCENT, justify="right", no_wrap=True)
+        table.add_column(no_wrap=True)
+        table.add_column(ratio=1)
+        for number, tool in enumerate(proposal, start=1):
+            kept = number not in off
+            table.add_row(
+                Text("[x]" if kept else "[ ]", style=OK if kept else MUTED),
+                str(number),
+                Text(tool, style=f"bold {TOOL}" if kept else f"{MUTED} strike"),
+                Text(descriptions.get(tool, ""), style="" if kept else MUTED),
+            )
+        kept = len(selected_plan(proposal, off))
+        parts += [
+            Text(f"The planner proposes this plan · {planning}", style="bold"),
+            Text(),
+            Padding(table, (0, 0, 0, 2)),
+            Text(),
+            Text(
+                f"{kept} of {len(proposal)} steps will run"
+                if kept
+                else "Every step is switched off: switch one on to run the plan.",
+                style=MUTED if kept else BAD,
+            ),
+        ]
     return Group(*parts)
 
 
@@ -698,6 +772,8 @@ def run_summary(number: int, state: RunState) -> Text:
         text.append(first_line(state.error), style=BAD)
         return text
     text.append(f"✓ #{number} ", style=f"bold {OK}")
+    if state.plan_confirmed:
+        text.append("confirmed: ", style=MUTED)
     text.append(" → ".join(state.plan or []), style=TOOL)
     text.append(f"   {state.elapsed:.0f}s · {state.llm_done} LLM calls", style=MUTED)
     produced = [

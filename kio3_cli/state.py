@@ -44,6 +44,7 @@ class RunState:
     plan: list[str] | None = None
     plan_seconds: float | None = None
     plan_tokens: tuple[int, int] | None = None
+    plan_confirmed: bool = False  # run as confirmed by the user (POST /agent/execute)
     steps: list[Step] = field(default_factory=list)
 
     session: dict[str, SessionEntry] = field(default_factory=dict)
@@ -102,6 +103,7 @@ class RunState:
                 self.planning_started = now
             case "plan_end":
                 self.plan = list(event.get("plan") or [])
+                self.plan_confirmed = bool(event.get("confirmed"))
                 self.plan_seconds = event.get("seconds")
                 self.plan_tokens = (
                     event.get("input_tokens") or 0,

@@ -1,9 +1,9 @@
 # kio3 · KIO3 from the terminal
 
-`kio3` starts KIO3 and gives you a prompt. Type a request in plain English; the
-screen then shows, live, what the agent does with it (the plan it chose, each
-tool running, the session filling up, every LLM call, the evaluation matrix)
-and, when it is done, the outputs.
+`kio3` starts KIO3 and gives you a prompt. Type a request in plain English: the
+planner proposes a plan, you confirm it (or switch steps off), and the screen
+then shows, live, what the agent does (each tool running, the session filling
+up, every LLM call, the evaluation matrix) and, when it is done, the outputs.
 
 ```
 kio3 › Generate user stories for an app that lets people book gym classes
@@ -34,7 +34,18 @@ Use a full-screen terminal with a large font, at least 100×30 characters.
 
 ## At the prompt
 
-Anything that does not start with `/` is a request, sent to `POST /agent/`.
+Anything that does not start with `/` is a request. By default it goes through
+a human-in-the-loop step:
+
+1. `POST /agent/plan`: the planner proposes a plan, shown with what each tool does;
+2. you press Enter to run it, number keys to switch steps off (and on again),
+   or `n` to cancel;
+3. `POST /agent/execute` runs exactly the confirmed plan, live.
+
+`/mode auto` skips the confirmation (requests go straight to `POST /agent/`,
+which plans and runs in one go); `/mode confirm` brings it back. The prompt
+shows `(auto)` in that mode.
+
 Unless you attach a text, the request itself is also the text the tools work
 on, so a request can simply describe what you want and for what:
 
@@ -47,6 +58,7 @@ Book me a train ticket to Brussels            ← out of scope: the planner decl
 
 | Command | Effect |
 |---|---|
+| `/mode [confirm\|auto]` | confirm each plan before it runs (default), or run directly |
 | `/text` | attach an input text: paste it, then a line with only `.` |
 | `/load FILE` | attach an input text from a file |
 | `/stories FILE` | attach user stories (one per line, or a JSON list) for requests like "evaluate the provided user stories" |
@@ -63,6 +75,7 @@ The prompt has history (↑) and line editing.
 
 | Screen | Keys |
 |---|---|
+| plan confirmation | Enter (or → PgDn) run · 1–9 switch a step off/on · n cancel |
 | live view | Enter/q once it has completed · Ctrl-C stops following it |
 | outputs, one page per output | ↑ ↓ PgUp PgDn scroll · ← → pages · Enter next page · q back to the prompt |
 
@@ -92,6 +105,9 @@ recording.
 
 ## Notes
 
+- Switching off a step that a later step needs (e.g. the user stories before
+  the acceptance criteria) makes `POST /agent/execute` answer with a clear
+  error naming the tool and the missing input.
 - Acceptance criteria are looked up by database id, so they are generated for
   stories KIO3 created itself, not for stories attached with `/stories`.
 - Evaluation compares the stories with the text paragraph by paragraph: attach

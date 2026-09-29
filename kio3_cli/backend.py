@@ -17,6 +17,9 @@ import httpx
 
 EventCallback = Callable[[dict[str, Any]], None]
 
+# the label of a proposed plan is the label of its confirmed run + this suffix
+PROPOSAL_SUFFIX = "-proposal"
+
 
 class Kio3Error(Exception):
     """A failure to show on screen (not a crash)."""
@@ -29,7 +32,11 @@ class Backend(Protocol):
     async def tools(self) -> dict[str, Any]: ...
     async def plan(self, prompt: str, label: str) -> list[str]: ...
     async def run(
-        self, payload: dict[str, Any], label: str, on_event: EventCallback
+        self,
+        payload: dict[str, Any],
+        label: str,
+        on_event: EventCallback,
+        endpoint: str = "/agent/",
     ) -> dict[str, Any]: ...
     async def close(self) -> None: ...
 
@@ -113,7 +120,11 @@ class LiveBackend:
         return plan
 
     async def run(
-        self, payload: dict[str, Any], label: str, on_event: EventCallback
+        self,
+        payload: dict[str, Any],
+        label: str,
+        on_event: EventCallback,
+        endpoint: str = "/agent/",
     ) -> dict[str, Any]:
         started = time.monotonic()
         events: list[dict[str, Any]] = []
@@ -149,7 +160,7 @@ class LiveBackend:
                 reader = asyncio.create_task(_read_events(lines, handle))
                 try:
                     response = await self.client.post(
-                        "/agent/", json={"payload": payload}
+                        endpoint, json={"payload": payload}
                     )
                     if response.status_code == 200:
                         # trailing events may still be in flight on the stream
@@ -167,17 +178,19 @@ class LiveBackend:
             self._record(
                 call="run",
                 label=label,
+                endpoint=endpoint,
                 payload=payload,
                 events=events,
                 error=_explain(response),
                 seconds=seconds,
             )
-            raise Kio3Error(f"/agent/ → {_explain(response)}")
+            raise Kio3Error(f"{endpoint} → {_explain(response)}")
 
         data: dict[str, Any] = response.json()["data"]
         self._record(
             call="run",
             label=label,
+            endpoint=endpoint,
             payload=payload,
             events=events,
             result=data,
@@ -218,6 +231,7 @@ class RecordedStep:
     label: str
     prompt: str
     payload: dict[str, Any]
+    proposal: str | None = None  # label of the plan the user confirmed, if any
 
 
 class ReplayBackend:
@@ -233,15 +247,29 @@ class ReplayBackend:
         ]
 
     def steps(self) -> list[RecordedStep]:
-        """The recorded requests and plans, in the order they were made."""
+        """The recorded requests and plans, in the order they were made.
+
+        A proposed plan and the run of its confirmed version form one step.
+        """
+        labels = {record.get("label") for record in self.records}
         steps: list[RecordedStep] = []
         for record in self.records:
-            if record["call"] not in ("run", "plan") or record.get("label") == "warmup":
+            label = record.get("label", "")
+            if record["call"] not in ("run", "plan") or label == "warmup":
                 continue
+            if record["call"] == "plan" and label.endswith(PROPOSAL_SUFFIX):
+                continue  # replayed together with its confirmed run
             payload = record.get("payload") or {"prompt": record.get("prompt", "")}
+            proposal = label + PROPOSAL_SUFFIX
             steps.append(
                 RecordedStep(
-                    record["call"], record["label"], payload["prompt"], payload
+                    record["call"],
+                    label,
+                    payload["prompt"],
+                    payload,
+                    proposal
+                    if record["call"] == "run" and proposal in labels
+                    else None,
                 )
             )
         return steps
@@ -266,7 +294,11 @@ class ReplayBackend:
         return record["result"]
 
     async def run(
-        self, payload: dict[str, Any], label: str, on_event: EventCallback
+        self,
+        payload: dict[str, Any],
+        label: str,
+        on_event: EventCallback,
+        endpoint: str = "/agent/",
     ) -> dict[str, Any]:
         record = self._take("run", label)
         started = time.monotonic()
@@ -279,7 +311,10 @@ class ReplayBackend:
         if remaining > 0:
             await asyncio.sleep(remaining)
         if "error" in record:
-            raise Kio3Error(f"/agent/ failed during the recording: {record['error']}")
+            endpoint = record.get("endpoint", endpoint)
+            raise Kio3Error(
+                f"{endpoint} failed during the recording: {record['error']}"
+            )
         return record["result"]
 
     async def close(self) -> None:

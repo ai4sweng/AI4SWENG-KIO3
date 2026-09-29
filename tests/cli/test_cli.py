@@ -8,7 +8,7 @@ from rich.console import Console
 
 from kio3_cli import server, views
 from kio3_cli.backend import Kio3Error, ReplayBackend
-from kio3_cli.repl import describe_inputs, parse_stories
+from kio3_cli.repl import describe_inputs, parse_stories, prompt_for
 from kio3_cli.state import RunState
 
 PLAN = ["generate_user_stories", "evaluate_user_stories"]
@@ -331,3 +331,75 @@ def test_free_port_is_bindable() -> None:
     port = server.free_port()
     assert 1024 < port < 65536
     assert not server.port_open("127.0.0.1", port, timeout=0.2)
+
+
+TOOLS = {
+    "planner_model": "gpt-5.4",
+    "tools": [
+        {"name": name, "description": f"{name} does things.", "feature": "f"}
+        for name in [*PLAN, "unknown_tool"]
+    ],
+}
+
+
+def test_selected_plan_drops_the_switched_off_steps() -> None:
+    plan = ["a", "b", "c"]
+    assert views.selected_plan(plan, set()) == plan
+    assert views.selected_plan(plan, {2}) == ["a", "c"]
+    assert views.selected_plan(plan, {1, 2, 3}) == []
+
+
+def test_confirm_view_shows_the_proposal_and_the_switched_off_steps() -> None:
+    def render(proposal: list[str] | None, off: set[int]) -> str:
+        return _render(
+            views.confirm_view(
+                "p", "text: the request itself", TOOLS, proposal, off, "gpt", None, 100
+            )
+        )
+
+    assert "gpt" in render(None, set())  # still planning
+    shown = render(PLAN, {2})
+    assert "[x]" in shown and "[ ]" in shown
+    assert "1 of 2 steps will run" in shown
+    assert "switch one on" in render(PLAN, {1, 2})
+    assert "nothing to run" in render(["unknown_tool"], set())
+
+
+def test_prompt_shows_the_mode() -> None:
+    assert "(auto)" in prompt_for("auto")
+    assert "(auto)" not in prompt_for("confirm")
+
+
+def test_replay_pairs_a_proposal_with_its_confirmed_run(tmp_path: Path) -> None:
+    recording = tmp_path / "session.jsonl"
+    records = [
+        {"call": "plan", "label": "step-1-proposal", "prompt": "p", "result": PLAN},
+        {
+            "call": "run",
+            "label": "step-1",
+            "endpoint": "/agent/execute",
+            "payload": {"prompt": "p", "text": "p", "plan": PLAN[:1]},
+            "events": [],
+            "result": RESPONSE,
+            "seconds": 0.0,
+        },
+        # confirmation cancelled: a proposal without a run
+        {"call": "plan", "label": "step-2-proposal", "prompt": "q", "result": PLAN},
+    ]
+    recording.write_text("\n".join(json.dumps(r) for r in records))
+
+    steps = ReplayBackend(recording, speed=100).steps()
+
+    assert [(s.call, s.label, s.proposal) for s in steps] == [
+        ("run", "step-1", "step-1-proposal")
+    ]
+
+
+def test_confirmed_runs_are_marked() -> None:
+    state = RunState(prompt="p")
+    state.apply({"event": "plan_end", "run": "r", "plan": PLAN, "confirmed": True})
+    state.finish(RESPONSE)
+
+    assert state.plan_confirmed
+    assert "confirmed by the user" in _render(views.steps_panel(state))
+    assert "confirmed:" in views.run_summary(1, state).plain
