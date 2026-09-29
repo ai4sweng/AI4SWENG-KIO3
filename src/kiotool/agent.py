@@ -106,8 +106,7 @@ def get_plan_agent() -> Agent[None, Any]:
         model,
         output_type=list[_ToolName],
         system_prompt="You are a planning assistant. Given a user request, produce a "
-        "step-by-step plan as a list of tool calls using ONLY the available tools listed below."
-        "If you cannot find useful tools for solving the user task, return the `unknown_tool` only."
-        ""
+        "step-by-step plan as a list of tool calls using ONLY the available tools listed below.\n"
+        "If you cannot find useful tools for solving the user task, return the `unknown_tool` only.\n\n"
         f"{'\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY])}",
     )
