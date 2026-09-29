@@ -90,6 +90,21 @@ def discover_tools() -> None:
             raise
 
 
+PLANNER_MODEL = "gpt-5.4"
+
+
+def planner_system_prompt() -> str:
+    """The planner's system prompt, listing every registered tool."""
+    discover_tools()
+
+    return (
+        "You are a planning assistant. Given a user request, produce a "
+        "step-by-step plan as a list of tool calls using ONLY the available tools listed below.\n"
+        "If you cannot find useful tools for solving the user task, return the `unknown_tool` only.\n\n"
+        f"{'\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY])}"
+    )
+
+
 @cache
 def get_plan_agent() -> Agent[None, Any]:
     """Build the planning agent, lazily and exactly once, after tool discovery."""
@@ -98,15 +113,12 @@ def get_plan_agent() -> Agent[None, Any]:
     _ToolName = Literal[tuple(tool.name for tool in _TOOL_REGISTRY)]
 
     model = OpenAIChatModel(
-        "gpt-5.4",
+        PLANNER_MODEL,
         provider=OpenAIProvider(api_key=read_config().OPENAI_API_KEY),
     )
 
     return Agent(
         model,
         output_type=list[_ToolName],
-        system_prompt="You are a planning assistant. Given a user request, produce a "
-        "step-by-step plan as a list of tool calls using ONLY the available tools listed below.\n"
-        "If you cannot find useful tools for solving the user task, return the `unknown_tool` only.\n\n"
-        f"{'\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY])}",
+        system_prompt=planner_system_prompt(),
     )

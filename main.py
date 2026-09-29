@@ -8,6 +8,7 @@ import src.features.requirement.router as requirement_route
 import src.features.user_story.router as user_story_route
 import src.features.wireframe.router as wireframe_route
 import src.kiotool.router as agent_route
+import src.kiotool.trace_router as agent_trace_route
 from src.core.authentication import WithAuthentication
 from src.core.config import read_config
 from src.core.exceptions.base import KioException
@@ -43,6 +44,8 @@ app.add_exception_handler(
 
 app.include_router(health_route.router)
 app.include_router(agent_route.router)
+if read_config().DEMO_TRACE:
+    app.include_router(agent_trace_route.router)
 app.include_router(user_story_route.router, dependencies=[WithAuthentication])
 app.include_router(requirement_route.router, dependencies=[WithAuthentication])
 app.include_router(nf_requirement_route.router, dependencies=[WithAuthentication])

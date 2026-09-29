@@ -4,6 +4,7 @@ from typing import Any
 
 from loguru import logger
 
+from src.core import tracing
 from src.core.exceptions.base import ValidationException
 from src.features.user_story import structured_output
 from src.features.user_story.models import UserStory
@@ -71,12 +72,17 @@ class EvaluateUserStoriesHandler:
         n_stories = len(story_texts)
 
         logger.debug("evaluating {} chunks x {} user stories", n_chunks, n_stories)
+        tracing.emit(
+            "eval_grid",
+            chunks=chunks,
+            stories=[us.id for us in user_stories],
+        )
 
         # --- coverage & correctness ---
         pair_coros = [
-            self._classify_pair(chunk, story)
-            for chunk in chunks
-            for story in story_texts
+            self._classify_pair(chunk, story, chunk_idx, story_idx)
+            for chunk_idx, chunk in enumerate(chunks)
+            for story_idx, story in enumerate(story_texts)
         ]
         pair_results: list[int] = await _gather_batched(pair_coros, _BATCH_SIZE)
 
@@ -104,7 +110,10 @@ class EvaluateUserStoriesHandler:
 
         # --- QUS ---
         qus_results_dicts: list[dict[str, bool]] = await _gather_batched(
-            [self._evaluate_qus(story) for story in story_texts],
+            [
+                self._evaluate_qus(story, story_idx)
+                for story_idx, story in enumerate(story_texts)
+            ],
             _BATCH_SIZE,
         )
         qus_results = [
@@ -123,21 +132,28 @@ class EvaluateUserStoriesHandler:
 
         return coverage, correctness, matches, qus_results, qus
 
-    async def _classify_pair(self, chunk: str, user_story: str) -> int:
+    async def _classify_pair(
+        self, chunk: str, user_story: str, chunk_idx: int, story_idx: int
+    ) -> int:
         prompt = EVALUATE_USER_STORIES_TEMPLATE.format(
             chunk=chunk, user_story=user_story
         )
         response = await self.llm.generate(prompt)
-        return 1 if response.strip().startswith("1") else 0
+        match = 1 if response.strip().startswith("1") else 0
+        tracing.emit("eval_pair", chunk=chunk_idx, story=story_idx, match=bool(match))
+        return match
 
-    async def _evaluate_qus(self, user_story: str) -> dict[str, bool]:
+    async def _evaluate_qus(self, user_story: str, story_idx: int) -> dict[str, bool]:
         prompt = QUS_USER_STORY_TEMPLATE.format(user_story=user_story)
         try:
             result = await self.llm.generate_structured(
                 prompt, structured_output.QUSEvaluation
             )
-            return result.model_dump()
+            qus = result.model_dump()
         except Exception:
             # Keep one bad story from breaking the whole batch evaluation.
             logger.warning("QUS evaluation failed for user story: {}", user_story)
-            return {criterion: False for criterion in _QUS_CRITERIA}
+            qus = {criterion: False for criterion in _QUS_CRITERIA}
+
+        tracing.emit("eval_qus", story=story_idx, result=qus)
+        return qus

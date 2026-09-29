@@ -16,6 +16,18 @@ class AgentExecutionIn(BaseModel):
     user_stories: list[UserStoryIn] | None = None
 
 
+class AgentToolOut(BaseModel):
+    name: str
+    description: str
+    feature: str
+
+
+class AgentToolsOut(BaseModel):
+    planner_model: str
+    system_prompt: str
+    tools: list[AgentToolOut]
+
+
 class AgentExecutionOut(BaseModel):
     user_stories: GenerateUserStoriesOut | None = None
     evaluation: EvaluateUserStoriesAggregateOut | None = None

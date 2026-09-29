@@ -19,6 +19,9 @@ class Config(BaseSettings):
 
     OPENAI_API_KEY: str
 
+    # Exposes GET /agent/tools and GET /agent/trace (live agent internals)
+    DEMO_TRACE: bool = False
+
     model_config = SettingsConfigDict(
         case_sensitive=True,
         env_file=".env",

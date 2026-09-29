@@ -1,5 +1,6 @@
 from loguru import logger
 
+from src.core import tracing
 from src.features.nf_requirement import prompts, structured_output
 from src.features.nf_requirement.models import NFRequirement
 from src.services.interfaces import ILLM, INFRequirementRepository
@@ -21,6 +22,7 @@ class GenerateNFRequirementsHandler:
             prompt, structured_output.GeneratedNFRequirements
         )
         logger.debug("nf requirements rationale: {}", llm_response.rationale)
+        tracing.emit("nfr_rationale", rationale=llm_response.rationale)
 
         nf_requirements = [
             NFRequirement(text=req.strip())

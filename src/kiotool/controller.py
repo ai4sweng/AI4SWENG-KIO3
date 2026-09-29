@@ -1,5 +1,8 @@
+import time
+
 from loguru import logger
 
+from src.core import tracing
 from src.core.dependencies import (
     LLMFactoryDep,
     NFRequirementRepositoryDep,
@@ -10,6 +13,7 @@ from src.core.dependencies import (
 from src.core.schemas import KioRequest, KioResponse
 from src.kiotool.agent import (
     _TOOL_REGISTRY,
+    PLANNER_MODEL,
     TOOL_MAP,
     ToolDependencies,
     get_plan_agent,
@@ -45,12 +49,23 @@ class AgentController:
             self.nf_requirement_repo,
         )
         session_id = self.session.init_session()
+        tracing.emit("run_start", session_id=session_id, prompt=request.payload.prompt)
         self._unpack_into_session(request, session_id)
 
         # plan
         prompt = request.payload.prompt
+        tracing.emit("plan_start", model=PLANNER_MODEL)
+        started = time.perf_counter()
         result = await get_plan_agent().run(prompt)
         plan = result.output
+        usage = result.usage()
+        tracing.emit(
+            "plan_end",
+            plan=plan,
+            seconds=round(time.perf_counter() - started, 3),
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+        )
         logger.debug(f"agent plan: {plan}")
 
         # execute
@@ -58,7 +73,15 @@ class AgentController:
 
         for tool_name in plan:
             tool = TOOL_MAP[tool_name]  # type: ignore
-            tool_result = await tool.fn(deps, session_id)
+            with tracing.tool_scope(tool_name):
+                tracing.emit("tool_start")
+                started = time.perf_counter()
+                tool_result = await tool.fn(deps, session_id)
+                tracing.emit(
+                    "tool_end",
+                    seconds=round(time.perf_counter() - started, 3),
+                    result=tracing.to_jsonable(tool_result),
+                )
 
             match tool_name:
                 case "generate_user_stories":
@@ -74,6 +97,7 @@ class AgentController:
                 case _:
                     pass
 
+        tracing.emit("run_end", session_id=session_id)
         return KioResponse(data=execution_result)
 
     async def post_plan(self, request: KioRequest[AgentExecutionIn]) -> list[str]:

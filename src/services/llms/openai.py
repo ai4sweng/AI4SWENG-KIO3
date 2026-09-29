@@ -1,8 +1,21 @@
+from typing import Any
+
 from litellm import acompletion
 from loguru import logger
 from pydantic import BaseModel
 
+from src.core import tracing
 from src.services.interfaces import ILLM
+
+
+def _usage(response: Any) -> dict[str, int]:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return {}
+    return {
+        "input_tokens": usage.prompt_tokens,
+        "output_tokens": usage.completion_tokens,
+    }
 
 
 class OpenAILLM(ILLM):
@@ -13,7 +26,9 @@ class OpenAILLM(ILLM):
     async def generate(self, prompt: str) -> str:
         messages = [{"content": prompt, "role": "user"}]
         logger.debug("prompt: {}", prompt)
-        response = await acompletion(self.model, messages, api_key=self.api_key)
+        with tracing.llm_call(self.model, "text") as call:
+            response = await acompletion(self.model, messages, api_key=self.api_key)
+            call.update(_usage(response))
         content = response.choices[0].message.content  # type: ignore
         logger.debug("content: {}", content)
         return str(content)
@@ -23,12 +38,14 @@ class OpenAILLM(ILLM):
     ) -> T:
         messages = [{"content": prompt, "role": "user"}]
         logger.debug("prompt: {}", prompt)
-        response = await acompletion(
-            self.model,
-            messages,
-            api_key=self.api_key,
-            response_format=response_format,
-        )
+        with tracing.llm_call(self.model, response_format.__name__) as call:
+            response = await acompletion(
+                self.model,
+                messages,
+                api_key=self.api_key,
+                response_format=response_format,
+            )
+            call.update(_usage(response))
         # TODO Handle error when content is None
         parsed_response = response_format.model_validate_json(
             response.choices[0].message.content  # type: ignore
