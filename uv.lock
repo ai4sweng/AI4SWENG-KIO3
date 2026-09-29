@@ -25,6 +25,10 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+demo = [
+    { name = "httpx" },
+    { name = "rich" },
+]
 dev = [
     { name = "httpx" },
     { name = "pytest" },
@@ -47,6 +51,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+demo = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "rich", specifier = ">=14.0" },
+]
 dev = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "pytest", specifier = ">=9.0.2" },

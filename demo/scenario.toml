@@ -1,0 +1,51 @@
+# Inputs of the KIO3 plenary demo. Edit freely; rehearse after every change
+# (the planner's choices depend on the exact wording of the prompts).
+
+title = "KIO3 · agentic requirements engineering"
+
+# Evaluation splits the brief by paragraph: keep 3-5 paragraphs separated by
+# a blank line, each about one concern, so the coverage matrix is meaningful.
+brief = """
+We need an HLS vector-addition component for the Xilinx ecosystem, developed with Vitis Unified. The component takes two input vectors and produces their element-wise sum as a third vector. Inputs and output use AXI-Stream interfaces, and the number of elements is a run-time parameter passed to the module.
+
+A hardware engineer must be able to start the module and observe when it is idle through dedicated start and idle ports. The element data type and its bit width must be configurable at compile time, so that the same component can be reused across projects.
+
+A single build script must create the Vitis project and run the complete flow: C simulation, synthesis, co-simulation, implementation and packaging. The design must be exported as a Vivado IP, and the generated RTL and IP must be copied to an output directory so that other projects can integrate them.
+
+The design must close timing at 200 MHz or higher on a Zynq UltraScale+ ZCU104 board and sustain a throughput of one output element per clock cycle once the pipeline is full. For 32-bit elements it should use no more than 5% of the device LUTs, and the complete build flow should finish in under 30 minutes on a standard workstation.
+"""
+
+[prompts]
+# Scene "Live run": the full chain. Phrased as an explicit ordered list so the
+# planner reliably produces the same plan.
+main = "Generate user stories from the provided text, then generate acceptance criteria for each user story, then evaluate the quality of the user stories, then derive the functional software requirements, and finally derive the performance non-functional requirements."
+
+# Scene "Your own stories": only evaluation is expected.
+own_stories = "Evaluate the quality of the provided user stories against the text. Do not generate new user stories."
+
+# Scene "Out of scope": the planner should answer with unknown_tool only.
+off_topic = "Book me a flight from Rome to Brussels for the next plenary meeting."
+
+# Shown as suggestions in the audience scene.
+audience_examples = [
+    "Only extract the performance requirements",
+    "Write user stories and check their quality",
+    "Summarise this text in Italian",
+]
+
+# Human-written stories for the same brief: two good, two deliberately bad.
+[[own_stories]]
+id = "H1"
+text = "As a hardware engineer, I want to pass the number of elements as a run-time parameter, so that one component can process vectors of any length."
+
+[[own_stories]]
+id = "H2"
+text = "As a system integrator, I want the design exported as a Vivado IP, so that I can reuse it in other projects."
+
+[[own_stories]]
+id = "H3"
+text = "The component should be fast and generic, have start and idle ports, and a build script that does everything."
+
+[[own_stories]]
+id = "H4"
+text = "As a user, I want the adder to work well so that everything is fine."

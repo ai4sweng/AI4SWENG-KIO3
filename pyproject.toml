@@ -24,3 +24,10 @@ dev = [
     "pytest-asyncio>=1.3.0",
     "ruff>=0.15.7",
 ]
+demo = [
+    "httpx>=0.28.1",
+    "rich>=14.0",
+]
+
+[tool.uv]
+default-groups = ["dev", "demo"]
