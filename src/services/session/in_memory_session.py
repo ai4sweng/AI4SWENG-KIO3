@@ -4,7 +4,7 @@ from typing import Type, TypeVar
 from loguru import logger
 
 from src.core import tracing
-from src.services.interfaces import ISession
+from src.services.interfaces import ISession, SessionKeyError
 
 T = TypeVar("T")
 
@@ -34,6 +34,8 @@ class InMemorySession(ISession):
 
     def get_value(self, session_id: str, key: str, t: Type[T]) -> T:
         session = _IN_MEMORY_SESSION[session_id]
+        if key not in session:
+            raise SessionKeyError(key)
         value = session[key]
         tracing.emit("session_read", session_id=session_id, key=key)
         return value  # type: ignore

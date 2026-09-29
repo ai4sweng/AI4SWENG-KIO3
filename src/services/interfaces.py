@@ -20,6 +20,10 @@ class ILLMFactory(Protocol):
     def get(self, provider: str, model: str) -> ILLM: ...
 
 
+class SessionKeyError(KeyError):
+    """Raised by ``ISession.get_value`` when the session holds no such key."""
+
+
 class ISession(Protocol):
     def init_session(self) -> str: ...
     def store_value(self, session_id: str, key: str, value: object) -> None: ...

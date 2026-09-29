@@ -1,4 +1,5 @@
 import time
+from dataclasses import dataclass
 
 from loguru import logger
 
@@ -10,15 +11,30 @@ from src.core.dependencies import (
     SessionDep,
     UserStoryRepositoryDep,
 )
+from src.core.exceptions.base import ValidationException
 from src.core.schemas import KioRequest, KioResponse
 from src.kiotool.agent import (
     _TOOL_REGISTRY,
     PLANNER_MODEL,
     TOOL_MAP,
     ToolDependencies,
+    discover_tools,
     get_plan_agent,
 )
-from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
+from src.kiotool.schemas import (
+    AgentExecutionIn,
+    AgentExecutionOut,
+    AgentPlanExecutionIn,
+)
+from src.services.interfaces import SessionKeyError
+
+
+@dataclass
+class MissingToolInput(Exception):
+    """A tool of the plan needs a session value that no earlier tool produced."""
+
+    tool: str
+    key: str
 
 
 class AgentController:
@@ -53,21 +69,54 @@ class AgentController:
             tracing.emit(
                 "run_start", session_id=session_id, prompt=request.payload.prompt
             )
-            self._unpack_into_session(request, session_id)
-            execution_result = await self._plan_and_execute(
-                request.payload.prompt, deps, session_id
-            )
+            self._unpack_into_session(request.payload, session_id)
+            plan = await self._plan(request.payload.prompt)
+            execution_result = await self._execute(plan, deps, session_id)
             tracing.emit("run_end", session_id=session_id)
 
         return KioResponse(data=execution_result)
 
-    async def _plan_and_execute(
+    async def post_execute_plan(
         self,
-        prompt: str,
-        deps: ToolDependencies,
-        session_id: str,
-    ) -> AgentExecutionOut:
-        # plan
+        request: KioRequest[AgentPlanExecutionIn],
+    ) -> KioResponse[AgentExecutionOut]:
+        """Run the plan confirmed by the user (human in the loop), without planning."""
+        plan = request.payload.plan
+        discover_tools()  # the registry may be empty if nothing was planned yet
+        unknown = [name for name in plan if name not in TOOL_MAP]
+        if unknown:
+            raise ValidationException(
+                message="The plan names unknown tools",
+                details={"unknown": unknown, "allowed": sorted(TOOL_MAP)},
+            )
+
+        deps = ToolDependencies(
+            self.session,
+            self.llm_factory,
+            self.user_story_repo,
+            self.requirement_repo,
+            self.nf_requirement_repo,
+        )
+        session_id = self.session.init_session()
+        with tracing.run_scope(session_id):
+            tracing.emit(
+                "run_start", session_id=session_id, prompt=request.payload.prompt
+            )
+            self._unpack_into_session(request.payload, session_id)
+            tracing.emit("plan_end", plan=plan, confirmed=True)
+            try:
+                execution_result = await self._execute(plan, deps, session_id)
+            except MissingToolInput as exc:
+                raise ValidationException(
+                    message=f"{exc.tool} needs '{exc.key}', which neither the "
+                    "request nor an earlier step of the plan provides",
+                    details={"tool": exc.tool, "missing": exc.key},
+                ) from exc
+            tracing.emit("run_end", session_id=session_id)
+
+        return KioResponse(data=execution_result)
+
+    async def _plan(self, prompt: str) -> list[str]:
         tracing.emit("plan_start", model=PLANNER_MODEL)
         started = time.perf_counter()
         result = await get_plan_agent().run(prompt)
@@ -81,16 +130,25 @@ class AgentController:
             output_tokens=usage.output_tokens,
         )
         logger.debug(f"agent plan: {plan}")
+        return plan  # type: ignore
 
-        # execute
+    async def _execute(
+        self,
+        plan: list[str],
+        deps: ToolDependencies,
+        session_id: str,
+    ) -> AgentExecutionOut:
         execution_result = AgentExecutionOut()
 
         for tool_name in plan:
-            tool = TOOL_MAP[tool_name]  # type: ignore
+            tool = TOOL_MAP[tool_name]
             with tracing.tool_scope(tool_name):
                 tracing.emit("tool_start")
                 started = time.perf_counter()
-                tool_result = await tool.fn(deps, session_id)
+                try:
+                    tool_result = await tool.fn(deps, session_id)
+                except SessionKeyError as exc:
+                    raise MissingToolInput(tool_name, str(exc.args[0])) from exc
                 tracing.emit(
                     "tool_end",
                     seconds=round(time.perf_counter() - started, 3),
@@ -122,15 +180,15 @@ class AgentController:
 
     def _unpack_into_session(
         self,
-        request: KioRequest[AgentExecutionIn],
+        payload: AgentExecutionIn,
         session_id: str,
     ) -> None:
-        if request.payload.text is not None:
-            self.session.store_value(session_id, "text", request.payload.text)
+        if payload.text is not None:
+            self.session.store_value(session_id, "text", payload.text)
 
-        if request.payload.user_stories is not None:
+        if payload.user_stories is not None:
             self.session.store_value(
                 session_id,
                 "user_stories",
-                [us.as_user_story() for us in request.payload.user_stories],
+                [us.as_user_story() for us in payload.user_stories],
             )

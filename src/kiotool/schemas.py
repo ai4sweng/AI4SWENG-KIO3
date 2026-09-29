@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.features.nf_requirement.schemas import GenerateNFRequirementsOut
 from src.features.requirement.schemas import GenerateRequirementsOut
@@ -14,6 +14,12 @@ class AgentExecutionIn(BaseModel):
     prompt: str
     text: str | None = None
     user_stories: list[UserStoryIn] | None = None
+
+
+class AgentPlanExecutionIn(AgentExecutionIn):
+    """A request with the plan to run, as confirmed by the user."""
+
+    plan: list[str] = Field(min_length=1)
 
 
 class AgentToolOut(BaseModel):

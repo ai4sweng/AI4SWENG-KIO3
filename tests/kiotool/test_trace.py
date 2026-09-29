@@ -5,61 +5,12 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
-from pydantic import BaseModel
 
 from main import app
 from src.core import tracing
 from src.core.config import read_config
-from src.core.database import get_db_session
-from src.features.user_story.structured_output import GeneratedUserStories
 from src.kiotool import controller, trace_router
-from src.services.llm_factory import LLMFactory
-from src.services.repositories.user_story_repository import UserStoryRepository
-from tests.conftest import MockLLMFactory, MockUserStoryRepository
-
-TEXT = "Users can create notes.\n\nUsers can share a note with a colleague."
-
-
-class _FakeUsage:
-    input_tokens = 120
-    output_tokens = 8
-
-
-class _FakeRunResult:
-    def __init__(self, plan: list[str]) -> None:
-        self.output = plan
-
-    def usage(self) -> _FakeUsage:
-        return _FakeUsage()
-
-
-class _FakePlanner:
-    def __init__(self, plan: list[str]) -> None:
-        self.plan = plan
-
-    async def run(self, prompt: str) -> _FakeRunResult:
-        return _FakeRunResult(self.plan)
-
-
-class _FakeLLM:
-    async def generate(self, prompt: str) -> str:
-        return "1"
-
-    async def generate_structured[T: BaseModel](
-        self, prompt: str, response_format: type[T]
-    ) -> T:
-        if response_format is GeneratedUserStories:
-            return response_format(
-                user_stories=[
-                    "As a user, I want to create notes so that I remember things.",
-                    "As a user, I want to share a note so that a colleague can read it.",
-                ]
-            )
-        # QUS evaluation: every criterion satisfied
-        return response_format(
-            **{field: True for field in response_format.model_fields}
-        )
+from tests.kiotool.fakes import TEXT, FakePlanner, agent_client, agent_dependencies
 
 
 def _drain(queue: asyncio.Queue[tracing.TraceEvent]) -> list[tracing.TraceEvent]:
@@ -111,25 +62,15 @@ async def test_event_stream_forwards_events_and_unsubscribes() -> None:
 @pytest.mark.asyncio
 async def test_agent_run_emits_internals(monkeypatch: pytest.MonkeyPatch) -> None:
     plan = ["generate_user_stories", "evaluate_user_stories"]
-    monkeypatch.setattr(controller, "get_plan_agent", lambda: _FakePlanner(plan))
-    app.dependency_overrides[LLMFactory] = lambda: MockLLMFactory(_FakeLLM())
-    app.dependency_overrides[UserStoryRepository] = MockUserStoryRepository
-    app.dependency_overrides[get_db_session] = lambda: None
+    monkeypatch.setattr(controller, "get_plan_agent", lambda: FakePlanner(plan))
 
-    try:
-        with tracing.subscription() as queue:
-            async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                response = await client.post(
-                    "/agent/",
-                    json={
-                        "payload": {"prompt": "stories, then evaluate", "text": TEXT}
-                    },
-                )
-            await asyncio.sleep(0)
-    finally:
-        app.dependency_overrides.clear()
+    with agent_dependencies(), tracing.subscription() as queue:
+        async with agent_client() as client:
+            response = await client.post(
+                "/agent/",
+                json={"payload": {"prompt": "stories, then evaluate", "text": TEXT}},
+            )
+        await asyncio.sleep(0)
 
     assert response.status_code == 200
     events = _drain(queue)
