@@ -99,7 +99,8 @@ docker compose -f docker/docker-compose.yml down
 
 `uv run kio3` starts PostgreSQL (Docker), the migrations and the service, then
 opens a prompt where each request to the agent is shown live while it is
-processed, followed by its outputs. See [`kio3_cli/README.md`](kio3_cli/README.md).
+processed, followed by its outputs. Quick start and requirements:
+[`DEMO.md`](DEMO.md); full reference: [`kio3_cli/README.md`](kio3_cli/README.md).
 
 ## Structure
 
