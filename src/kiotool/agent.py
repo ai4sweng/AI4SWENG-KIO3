@@ -64,7 +64,10 @@ def kiotool(
 
 @kiotool(
     name="unknown_tool",
-    description="A tool to use when no other tool can be identified as suitable for solving a certain task.",
+    description=(
+        "A last resort, to use only when the request is unrelated to describing or specifying software. "
+        "Do not use it for requests to build or create an app, system or feature."
+    ),
 )
 async def unknown_tool(deps: ToolDependencies, session_id: str) -> None: ...
 
@@ -100,7 +103,13 @@ def planner_system_prompt() -> str:
     return (
         "You are a planning assistant. Given a user request, produce a "
         "step-by-step plan as a list of tool calls using ONLY the available tools listed below.\n"
-        "If you cannot find useful tools for solving the user task, return the `unknown_tool` only.\n\n"
+        "The tools produce software-engineering artifacts (a specification) from a description "
+        "of a system. The user does not need to ask for a specification explicitly: a request to "
+        "build, create, design or implement an app, system or feature (e.g. 'build an app that "
+        "does X, Y and Z') is a request to specify it, so plan the tools that produce its "
+        "specification from that description.\n"
+        "Return the `unknown_tool` only, and nothing else, when the request has nothing to do "
+        "with describing or specifying software.\n\n"
         f"{'\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY])}"
     )
 

@@ -79,7 +79,14 @@ async def generate_acceptance_criteria(
 
 @kiotool(
     name="evaluate_user_stories",
-    description="Evaluate the quality, completeness and correctness of a given set of user stories.",
+    description="""Evaluate the quality, completeness and correctness of a given set of user stories.
+    The user stories must already exist before this tool is called, so it always
+    comes after the user-story tool in the plan.
+
+    By default, evaluate the user stories whenever they are generated, in the same
+    workflow. Only skip this step if the user explicitly asks you not to evaluate
+    the user stories
+    """,
 )
 async def evaluate_user_stories(
     deps: ToolDependencies,
