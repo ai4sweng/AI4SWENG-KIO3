@@ -1,5 +1,21 @@
 # AI4SWENG-KIO3
 
+## How to start the demo
+
+You need [uv](https://docs.astral.sh/uv/), Docker running, and an OpenAI API key.
+
+```bash
+uv sync
+cp .env.template .env        # then set OPENAI_API_KEY in .env
+uv run kio3
+```
+
+`uv run kio3` starts PostgreSQL (Docker), the migrations and the service, then
+opens a prompt where each request to the agent is shown live while it is
+processed, followed by its outputs. Requirements, replay without network and
+troubleshooting: [`DEMO.md`](DEMO.md); full reference:
+[`kio3_cli/README.md`](kio3_cli/README.md).
+
 ## Description
 
 FastAPI microservice using a MVC-based architecture with feature slicing.
@@ -94,13 +110,6 @@ Stop the stack (add `-v` to also drop the database volume):
 ```bash
 docker compose -f docker/docker-compose.yml down
 ```
-
-### From the terminal (`kio3`)
-
-`uv run kio3` starts PostgreSQL (Docker), the migrations and the service, then
-opens a prompt where each request to the agent is shown live while it is
-processed, followed by its outputs. Quick start and requirements:
-[`DEMO.md`](DEMO.md); full reference: [`kio3_cli/README.md`](kio3_cli/README.md).
 
 ## Structure
 
