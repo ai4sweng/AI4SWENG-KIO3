@@ -10,8 +10,6 @@ command and key, see [`kio3_cli/README.md`](kio3_cli/README.md).
   `35431`.
 - **An OpenAI API key** with access to `gpt-5.4` (the planner) and
   `gpt-5.4-mini` (the tools).
-- **Optional, for wireframes only**: a `GEMINI_API_KEY` exported in the shell.
-  The wireframe tool reads it from the environment, not from `.env`.
 - **Internet access**, or a recorded session to replay (see below).
 - **A large terminal**: full-screen, big font, at least 100×30 characters.
 
@@ -31,7 +29,6 @@ turns tracing on for the service it starts.
 ## Run
 
 ```bash
-export GEMINI_API_KEY=...    # only if you want wireframes
 uv run kio3
 ```
 
@@ -74,4 +71,3 @@ there as a fallback.
 | `set a real OPENAI_API_KEY` | put your key in `.env` |
 | `Docker is not running` | start Docker Desktop and retry |
 | `KIO3 stopped while starting` | read `.kio3/server.log` |
-| a wireframe step fails with `GEMINI_API_KEY not found` | `export GEMINI_API_KEY=...` before `uv run kio3` |

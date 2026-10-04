@@ -32,6 +32,8 @@ def test_get_tools_lists_registry_and_planner_prompt() -> None:
     assert tools["generate_user_stories"]["feature"] == "user_story"
     assert tools["generate_nf_requirements"]["feature"] == "nf_requirement"
     assert "unknown_tool" in tools
+    # not offered in the demo: wireframe generation does not work yet
+    assert "generate_wireframes" not in tools
     assert data["planner_model"]
     for name in tools:
         assert f"{name}: " in data["system_prompt"]
