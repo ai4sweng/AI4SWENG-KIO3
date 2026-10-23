@@ -1,5 +1,5 @@
 from loguru import logger
-from sqlalchemy import insert, select, update
+from sqlalchemy import delete, insert, select, update
 
 from src.core.database import AsyncSessionDep
 from src.features.user_story.models import UserStory
@@ -40,3 +40,12 @@ class UserStoryRepository(IUserStoryRepository):
         query = select(UserStory).where(UserStory.id == user_story_id)
         result = await self.session.execute(query)
         return result.scalars().first()
+
+    async def delete(self, user_story_ids: list[int]) -> None:
+        if not user_story_ids:
+            return
+
+        logger.debug("deleting {} user stories", len(user_story_ids))
+        query = delete(UserStory).where(UserStory.id.in_(user_story_ids))
+        await self.session.execute(query)
+        await self.session.flush()

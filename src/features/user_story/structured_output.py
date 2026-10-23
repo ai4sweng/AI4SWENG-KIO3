@@ -27,3 +27,16 @@ class QUSEvaluation(BaseModel):
     unambiguous: bool
     full_sentence: bool
     estimable: bool
+
+
+class RefinedUserStory(BaseModel):
+    """A user story after refinement; `id` is None for newly added stories."""
+
+    id: int | None
+    text: str
+
+
+class RefinedUserStories(BaseModel):
+    """The full revised set of user stories after applying a refinement instruction."""
+
+    user_stories: list[RefinedUserStory]

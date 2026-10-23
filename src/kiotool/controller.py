@@ -7,6 +7,7 @@ from src.core.dependencies import (
     SessionDep,
     UserStoryRepositoryDep,
 )
+from src.core.exceptions.base import NotFoundException
 from src.core.schemas import KioRequest, KioResponse
 from src.kiotool.agent import (
     _TOOL_REGISTRY,
@@ -44,7 +45,7 @@ class AgentController:
             self.requirement_repo,
             self.nf_requirement_repo,
         )
-        session_id = self.session.init_session()
+        session_id = self._resolve_session_id(request)
         self._unpack_into_session(request, session_id)
 
         # plan
@@ -54,14 +55,14 @@ class AgentController:
         logger.debug(f"agent plan: {plan}")
 
         # execute
-        execution_result = AgentExecutionOut()
+        execution_result = AgentExecutionOut(session_id=session_id)
 
         for tool_name in plan:
             tool = TOOL_MAP[tool_name]  # type: ignore
             tool_result = await tool.fn(deps, session_id)
 
             match tool_name:
-                case "generate_user_stories":
+                case "generate_user_stories" | "refine_user_stories":
                     execution_result.user_stories = tool_result
                 case "evaluate_user_stories":
                     execution_result.evaluation = tool_result
@@ -83,11 +84,25 @@ class AgentController:
         result = await agent.run(prompt)
         return result.output  # type: ignore
 
+    def _resolve_session_id(self, request: KioRequest[AgentExecutionIn]) -> str:
+        session_id = request.payload.session_id
+        if session_id is None:
+            return self.session.init_session()
+
+        if not self.session.has_session(session_id):
+            raise NotFoundException(
+                message="Session not found!",
+                details={"session_id": session_id},
+            )
+        return session_id
+
     def _unpack_into_session(
         self,
         request: KioRequest[AgentExecutionIn],
         session_id: str,
     ) -> None:
+        self.session.store_value(session_id, "prompt", request.payload.prompt)
+
         if request.payload.text is not None:
             self.session.store_value(session_id, "text", request.payload.text)
 

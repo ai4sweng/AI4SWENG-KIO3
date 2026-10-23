@@ -1,6 +1,7 @@
 from src.kiotool import ToolDependencies, kiotool
 from src.features.user_story.handlers.evaluate_stories import EvaluateUserStoriesHandler
 from src.features.user_story.handlers.generate_stories import GenerateUserStoriesHandler
+from src.features.user_story.handlers.refine_stories import RefineUserStoriesHandler
 from src.features.user_story.models import UserStory
 from src.features.user_story.schemas import (
     AcceptanceCriteriaForStoryOut,
@@ -31,6 +32,35 @@ async def generate_user_stories(
     deps.session.store_value(session_id, "user_stories", user_stories)
 
     return GenerateUserStoriesOut.from_user_stories(user_stories)
+
+
+@kiotool(
+    name="refine_user_stories",
+    description="""Refine EXISTING user stories based on the user's instruction:
+    modify, rewrite, split, merge, add or delete user stories generated in a
+    previous request of the same session.
+
+    # Important
+    Use this tool ONLY when user stories already exist in the session (i.e. the
+    request refers to previously generated stories). Do NOT use it to generate
+    user stories from scratch — use the generate tool for that. Do NOT chain it
+    with the generate tool in the same plan.
+    """,
+)
+async def refine_user_stories(
+    deps: ToolDependencies,
+    session_id: str,
+) -> GenerateUserStoriesOut:
+    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    handler = RefineUserStoriesHandler(llm, deps.user_story_repo)
+
+    instruction = deps.session.get_value(session_id, "prompt", str)
+    user_stories = deps.session.get_value(session_id, "user_stories", list[UserStory])
+
+    refined_stories = await handler.handle(instruction, user_stories)
+    deps.session.store_value(session_id, "user_stories", refined_stories)
+
+    return GenerateUserStoriesOut.from_user_stories(refined_stories)
 
 
 @kiotool(

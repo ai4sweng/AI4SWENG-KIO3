@@ -14,9 +14,11 @@ class AgentExecutionIn(BaseModel):
     prompt: str
     text: str | None = None
     user_stories: list[UserStoryIn] | None = None
+    session_id: str | None = None
 
 
 class AgentExecutionOut(BaseModel):
+    session_id: str | None = None
     user_stories: GenerateUserStoriesOut | None = None
     evaluation: EvaluateUserStoriesAggregateOut | None = None
     acceptance_criteria: GenerateAcceptanceCriteriaAggregateOut | None = None
