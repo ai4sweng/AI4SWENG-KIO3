@@ -18,6 +18,12 @@ class Config(BaseSettings):
     DATABASE_NAME: str
 
     OPENAI_API_KEY: str
+    GEMINI_API_KEY: str | None = None
+
+    # LLM used for wireframe generation when a request does not choose one.
+    # WIREFRAME_MODEL empty or unset means the provider's default model.
+    WIREFRAME_PROVIDER: str = "openai"
+    WIREFRAME_MODEL: str | None = None
 
     model_config = SettingsConfigDict(
         case_sensitive=True,

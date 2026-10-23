@@ -7,7 +7,7 @@ from src.core.dependencies import (
     SessionDep,
     UserStoryRepositoryDep,
 )
-from src.core.exceptions.base import NotFoundException
+from src.core.exceptions.base import ErrorType, KioException, NotFoundException
 from src.core.schemas import KioRequest, KioResponse
 from src.kiotool.agent import (
     _TOOL_REGISTRY,
@@ -15,7 +15,7 @@ from src.kiotool.agent import (
     ToolDependencies,
     get_plan_agent,
 )
-from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
+from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut, ToolErrorOut
 
 
 class AgentController:
@@ -59,7 +59,14 @@ class AgentController:
 
         for tool_name in plan:
             tool = TOOL_MAP[tool_name]  # type: ignore
-            tool_result = await tool.fn(deps, session_id)
+            try:
+                tool_result = await tool.fn(deps, session_id)
+            except Exception as exc:
+                # Report the failed step and go on, so the results of the
+                # other steps are not lost.
+                logger.opt(exception=exc).error("tool {} failed", tool_name)
+                execution_result.errors.append(_tool_error(tool_name, exc))
+                continue
 
             match tool_name:
                 case "generate_user_stories" | "refine_user_stories":
@@ -72,6 +79,8 @@ class AgentController:
                     execution_result.requirements = tool_result
                 case "generate_nf_requirements":
                     execution_result.nf_requirements = tool_result
+                case "generate_wireframes":
+                    execution_result.wireframes = tool_result
                 case _:
                     pass
 
@@ -112,3 +121,18 @@ class AgentController:
                 "user_stories",
                 [us.as_user_story() for us in request.payload.user_stories],
             )
+
+
+def _tool_error(tool_name: str, exc: Exception) -> ToolErrorOut:
+    if isinstance(exc, KioException):
+        return ToolErrorOut(
+            tool=tool_name,
+            type=exc.type,
+            message=exc.message,
+            details=exc.details,
+        )
+    return ToolErrorOut(
+        tool=tool_name,
+        type=ErrorType.INTERNAL_ERROR,
+        message=f"{type(exc).__name__}: {exc}",
+    )

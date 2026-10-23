@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from typing import Any
+
+from pydantic import BaseModel, Field
 
 from src.features.nf_requirement.schemas import GenerateNFRequirementsOut
 from src.features.requirement.schemas import GenerateRequirementsOut
@@ -8,6 +10,7 @@ from src.features.user_story.schemas import (
     GenerateUserStoriesOut,
     UserStoryIn,
 )
+from src.features.wireframe.schemas import GenerateWireframesOut
 
 
 class AgentExecutionIn(BaseModel):
@@ -17,6 +20,15 @@ class AgentExecutionIn(BaseModel):
     session_id: str | None = None
 
 
+class ToolErrorOut(BaseModel):
+    """A plan step that failed; the other steps still ran."""
+
+    tool: str
+    type: str
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
 class AgentExecutionOut(BaseModel):
     session_id: str | None = None
     user_stories: GenerateUserStoriesOut | None = None
@@ -24,3 +36,5 @@ class AgentExecutionOut(BaseModel):
     acceptance_criteria: GenerateAcceptanceCriteriaAggregateOut | None = None
     requirements: GenerateRequirementsOut | None = None
     nf_requirements: GenerateNFRequirementsOut | None = None
+    wireframes: GenerateWireframesOut | None = None
+    errors: list[ToolErrorOut] = Field(default_factory=list)
