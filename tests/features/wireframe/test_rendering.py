@@ -1,0 +1,69 @@
+from io import BytesIO
+
+from PIL import Image
+
+from src.features.wireframe.domain_models.wireframe import (
+    NavigationFlowBase,
+    UIScreenBase,
+)
+from src.features.wireframe.services.layout import build_flow_diagram
+from src.features.wireframe.services.rendering import render_png
+from src.features.wireframe.structured_output import WireframeSkeletonSpec
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _diagram():
+    skeleton = WireframeSkeletonSpec(
+        app_name="Test app",
+        screens=[
+            UIScreenBase(
+                id="SCR-001",
+                name="Sign in",
+                description="Entry screen.",
+                route="/login",
+                purpose="auth",
+            ),
+            UIScreenBase(
+                id="SCR-002",
+                name="Home",
+                description="Landing screen.",
+                route="/",
+                purpose="home",
+            ),
+        ],
+        flows=[
+            NavigationFlowBase(
+                id="FLOW-001",
+                from_screen="SCR-001",
+                to_screen="SCR-002",
+                trigger="submission",
+                trigger_label="Sign in",
+            )
+        ],
+    )
+    return build_flow_diagram(skeleton)
+
+
+def test_render_png_returns_an_image_matching_the_canvas():
+    diagram = _diagram()
+
+    data = render_png(diagram)
+
+    assert data.startswith(PNG_SIGNATURE)
+    with Image.open(BytesIO(data)) as image:
+        assert image.size == (diagram.canvas.width, diagram.canvas.height)
+
+
+def test_render_png_is_reproducible():
+    diagram = _diagram()
+
+    assert render_png(diagram) == render_png(diagram)
+
+
+def test_render_png_handles_an_empty_diagram():
+    diagram = build_flow_diagram(WireframeSkeletonSpec(app_name="Empty app"))
+
+    data = render_png(diagram)
+
+    assert data.startswith(PNG_SIGNATURE)

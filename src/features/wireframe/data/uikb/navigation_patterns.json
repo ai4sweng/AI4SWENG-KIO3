@@ -1,0 +1,544 @@
+[
+  {
+    "id": "UIKB-NAV-01",
+    "name": "Hub and Spoke",
+    "type": "navigation_pattern",
+    "description": "A central screen gathers links to several independent sections, and every section returns to it. The hub carries no work of its own beyond orientation: it shows what exists, and often a status summary per section. Account areas, admin consoles, and settings roots are the usual instances. The defining property is that spokes do not chain into one another — each is reached from the hub and each offers a way back, so the user never has to reverse through unrelated screens.",
+    "applicability": {
+      "preconditions": [
+        "Several sections belong to one owner or context but have no fixed order between them.",
+        "A user returns to different sections at different times rather than completing them in sequence."
+      ],
+      "when_not_to_use": [
+        "The sections form a mandatory ordered sequence, which is a wizard instead.",
+        "There are only two sections, where a direct link between them is simpler.",
+        "Every visit uses the same single section, which should then be the destination directly."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Gives an obvious home for a group of unrelated features.",
+      "Keeps each section one step from a known landmark, so no path is deep.",
+      "Extending the application means adding a spoke, not restructuring navigation."
+    ],
+    "drawbacks": [
+      "Adds a hop when the user always wants the same section.",
+      "A hub with many spokes becomes a menu that hides rather than orients."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Account Home",
+          "purpose": "hub",
+          "suggested_components": ["header", "card_grid", "link", "badge"],
+          "notes": "One entry per section, each showing a status summary so the hub is worth visiting."
+        },
+        {
+          "name_hint": "Section",
+          "purpose": "workspace",
+          "suggested_components": ["header", "breadcrumb", "list_view", "button"],
+          "notes": "Every spoke needs an explicit route back to the hub."
+        }
+      ],
+      "suggested_component_types": ["card_grid", "link", "breadcrumb", "badge"],
+      "typical_flows": [
+        "Hub -> Section",
+        "Section -> Hub",
+        "Global navigation -> Hub"
+      ],
+      "ux_impacts": ["findability", "orientation", "scalability"]
+    },
+    "tags": [
+      "navigation", "hub", "account", "settings", "sections", "browse", "manage"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-04", "UIKB-ANTI-03"]
+  },
+  {
+    "id": "UIKB-NAV-02",
+    "name": "Master-Detail",
+    "type": "navigation_pattern",
+    "description": "A list of records leads to a full view of one record. The list supports finding the right item through search, filtering, and sorting; the detail shows everything about the selected one and the actions available on it. Selecting an item moves forward, and the detail always returns to the list with the previous filtering intact. Almost every application that manages a collection of anything uses this shape.",
+    "applicability": {
+      "preconditions": [
+        "The application manages a collection of records of the same kind.",
+        "A record has more attributes or actions than a list row can carry."
+      ],
+      "when_not_to_use": [
+        "The collection is small and fixed, where one screen showing everything is enough.",
+        "Records have no attributes beyond what the row already displays."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Separates finding a record from working on it, so neither screen is crowded.",
+      "The list is a natural home for search, filtering, sorting, and paging.",
+      "The detail gives record-scoped actions an unambiguous place to live."
+    ],
+    "drawbacks": [
+      "Losing list state on return forces the user to re-filter, which is a common defect.",
+      "Deep detail screens need their own sub-navigation, which can nest too far."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Records",
+          "purpose": "search",
+          "suggested_components": ["header", "search_bar", "list_view", "table", "pagination"],
+          "notes": "Refinement happens here in place; do not create a screen per filter state."
+        },
+        {
+          "name_hint": "Record Detail",
+          "purpose": "detail",
+          "suggested_components": ["header", "breadcrumb", "text_block", "button", "tabs"],
+          "notes": "Provide an explicit return to the list that preserves the previous query."
+        }
+      ],
+      "suggested_component_types": ["list_view", "table", "search_bar", "pagination", "breadcrumb"],
+      "typical_flows": [
+        "List -> Detail",
+        "Detail -> List",
+        "List -> List (filter, sort, or search applied in place)",
+        "Detail -> Related detail"
+      ],
+      "ux_impacts": ["findability", "efficiency", "clarity"]
+    },
+    "tags": [
+      "navigation", "list", "detail", "records", "browse", "search", "filter", "sort", "select"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-05", "UIKB-ANTI-04"]
+  },
+  {
+    "id": "UIKB-NAV-03",
+    "name": "Reversible Multi-Step Wizard",
+    "type": "navigation_pattern",
+    "description": "A single task too large for one screen is split into ordered steps, each validating its own input before the next becomes available. The user can move backwards to any completed step without losing what was already entered, and a final review shows the whole result before the committing action. Checkout, onboarding, application submission, and guided configuration all use this. The reversibility is not optional: a sequence that only moves forward traps users who notice a mistake.",
+    "applicability": {
+      "preconditions": [
+        "One goal requires more input than fits comfortably on one screen.",
+        "The steps have a genuine order, usually because later steps depend on earlier answers."
+      ],
+      "when_not_to_use": [
+        "The fields fit on one screen, where splitting them only adds clicks.",
+        "The steps are independent and can be completed in any order, which is a hub instead."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Reduces the perceived size of a long task and gives progress a visible shape.",
+      "Validating per step catches errors close to where they were made.",
+      "A final review screen prevents committing something the user did not intend."
+    ],
+    "drawbacks": [
+      "More screens to traverse than a single form.",
+      "Preserving state across backward navigation is real work and is often skipped."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Step",
+          "purpose": "process",
+          "suggested_components": ["header", "form", "input_field", "button", "alert"],
+          "notes": "Each step validates its own input and offers both Back and Continue."
+        },
+        {
+          "name_hint": "Review",
+          "purpose": "process",
+          "suggested_components": ["header", "text_block", "table", "button"],
+          "notes": "Summarise every step and allow jumping back to any of them to amend."
+        },
+        {
+          "name_hint": "Confirmation",
+          "purpose": "detail",
+          "suggested_components": ["header", "text_block", "button", "link"],
+          "notes": "Show the created record's identifier and route onward, never a dead end."
+        }
+      ],
+      "suggested_component_types": ["form", "input_field", "button", "alert", "breadcrumb"],
+      "typical_flows": [
+        "Step 1 -> Step 2 -> Review -> Confirmation",
+        "Step 2 -> Step 1 (back, input preserved)",
+        "Review -> Step N (amend a specific answer)",
+        "Confirmation -> Created record detail",
+        "Confirmation -> Starting point"
+      ],
+      "ux_impacts": ["error prevention", "clarity", "recoverability"]
+    },
+    "tags": [
+      "navigation", "wizard", "workflow", "checkout", "onboarding", "process", "submit", "create", "form"
+    ],
+    "related_uikb_ids": ["UIKB-ANTI-01"]
+  },
+  {
+    "id": "UIKB-NAV-04",
+    "name": "Persistent Navigation Shell",
+    "type": "navigation_pattern",
+    "description": "A navigation bar or sidebar stays visible on every screen inside the application, giving direct access to top-level destinations from anywhere. It removes the need to reverse through the history to change context, and it tells the user where they currently are by marking the active destination. Without a shell, every screen depends on the flows that lead into it, which is how one-way chains appear.",
+    "applicability": {
+      "preconditions": [
+        "The application has several top-level areas users switch between during one session.",
+        "There is enough screen space for persistent navigation, or a menu can collapse it."
+      ],
+      "when_not_to_use": [
+        "During a focused linear task such as checkout, where the shell invites abandonment.",
+        "Single-purpose applications with only one top-level destination."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Every top-level area is reachable from every screen, so no screen becomes a dead end.",
+      "The active marker gives constant orientation without extra components.",
+      "Removes reliance on browser history as the only way back."
+    ],
+    "drawbacks": [
+      "Consumes permanent screen space, which is costly on small viewports.",
+      "Grows unwieldy past roughly seven top-level destinations."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Any application screen",
+          "purpose": "other",
+          "suggested_components": ["navbar", "sidebar", "menu", "avatar"],
+          "notes": "The shell is not a screen of its own; it is present on every authenticated screen."
+        }
+      ],
+      "suggested_component_types": ["navbar", "sidebar", "menu", "logo", "avatar"],
+      "typical_flows": [
+        "Any screen -> Any top-level destination",
+        "Any screen -> Account or profile",
+        "Any screen -> Home"
+      ],
+      "ux_impacts": ["orientation", "efficiency", "consistency"]
+    },
+    "tags": [
+      "navigation", "shell", "sidebar", "navbar", "global", "browse"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-01", "UIKB-ANTI-01", "UIKB-ANTI-03"]
+  },
+  {
+    "id": "UIKB-NAV-05",
+    "name": "Progressive Drill-Down",
+    "type": "navigation_pattern",
+    "description": "Navigation moves from an aggregate to progressively narrower scopes: a summary leads to a grouping, the grouping to a collection, and the collection to a single record. Each level answers a question and raises the next one. Supervision and reporting applications depend on this shape, because the value of a dashboard is not the number shown but the ability to reach the records behind it. Every level must return upward to the scope it came from.",
+    "applicability": {
+      "preconditions": [
+        "Data is meaningful at more than one level of aggregation.",
+        "Users start from an overview and need the underlying detail to act."
+      ],
+      "when_not_to_use": [
+        "There is only one level of data, where drill-down invents hierarchy that does not exist.",
+        "Users always work with individual records and never consult totals."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Connects a summary figure to the records that explain it.",
+      "Each level filters the next, so context accumulates instead of being re-entered.",
+      "Supports both the supervisor who stays high and the analyst who goes deep."
+    ],
+    "drawbacks": [
+      "Deep chains make the way back long unless each level offers an upward route.",
+      "Carrying the accumulated scope between levels is easy to get wrong."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Overview",
+          "purpose": "dashboard",
+          "suggested_components": ["header", "chart", "card", "badge"],
+          "notes": "Every figure shown should lead somewhere; a number with no destination is a dead end."
+        },
+        {
+          "name_hint": "Breakdown",
+          "purpose": "workspace",
+          "suggested_components": ["header", "breadcrumb", "table", "chart", "select"],
+          "notes": "Inherit the scope selected upstream and show it explicitly."
+        },
+        {
+          "name_hint": "Record Detail",
+          "purpose": "detail",
+          "suggested_components": ["header", "breadcrumb", "text_block", "table"],
+          "notes": "The bottom of the chain still needs routes back to every level above."
+        }
+      ],
+      "suggested_component_types": ["chart", "table", "breadcrumb", "card", "select"],
+      "typical_flows": [
+        "Overview -> Breakdown -> Record detail",
+        "Record detail -> Breakdown -> Overview",
+        "Breakdown -> Overview (scope cleared)"
+      ],
+      "ux_impacts": ["insight", "traceability", "orientation"]
+    },
+    "tags": [
+      "navigation", "dashboard", "monitoring", "supervision", "drill-down", "reporting", "visualize", "browse"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-02", "UIKB-NAV-08"]
+  },
+  {
+    "id": "UIKB-NAV-06",
+    "name": "Modal Task Interruption",
+    "type": "navigation_pattern",
+    "description": "A short task is handled in an overlay on top of the current screen instead of navigating away from it. The user completes or dismisses it and returns to exactly where they were, with the underlying context still visible behind. Confirmations, quick edits, and single-field prompts belong here. The decision matters for the sitemap: a modal is not a screen, so it should not appear as a node, whereas a task that deserves its own route should not be a modal.",
+    "applicability": {
+      "preconditions": [
+        "The task is short and its result feeds straight back into the current screen.",
+        "Losing the context behind the overlay would make the task harder."
+      ],
+      "when_not_to_use": [
+        "The task needs its own URL, can be shared, or may be resumed later.",
+        "The task has multiple steps or substantial input, which needs a real screen.",
+        "The content must remain reachable from navigation."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Preserves context and avoids a round trip through another screen.",
+      "Keeps the sitemap free of nodes that represent trivial interactions."
+    ],
+    "drawbacks": [
+      "Not addressable, so the task cannot be linked to or resumed.",
+      "Hostile on small viewports and to assistive technology when overused.",
+      "Nested modals become impossible to escape."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Host screen",
+          "purpose": "other",
+          "suggested_components": ["modal", "button", "form", "alert"],
+          "notes": "Model the overlay as a feedback state with modal presentation, not as a separate screen."
+        }
+      ],
+      "suggested_component_types": ["modal", "button", "form", "alert", "toast"],
+      "typical_flows": [
+        "Screen -> Screen (task completed in an overlay)",
+        "Screen -> Screen (overlay dismissed, nothing changed)"
+      ],
+      "ux_impacts": ["focus", "context preservation", "efficiency"]
+    },
+    "tags": [
+      "navigation", "modal", "confirmation", "overlay", "edit", "delete", "submit"
+    ],
+    "related_uikb_ids": ["UIKB-ANTI-04"]
+  },
+  {
+    "id": "UIKB-NAV-07",
+    "name": "Tabbed Entity Workspace",
+    "type": "navigation_pattern",
+    "description": "One entity has several distinct facets — details, history, related records, documents, discussion — presented as tabs within a single screen that keeps the entity's identity fixed in a header. Switching facets does not change which entity is in scope, which is what separates tabs from navigation. Patient records, order details, project pages, and customer accounts all use this shape.",
+    "applicability": {
+      "preconditions": [
+        "One entity has several groups of information too large to show at once.",
+        "The user works on one entity across several facets in a single session."
+      ],
+      "when_not_to_use": [
+        "The facets belong to different entities, which is navigation rather than tabbing.",
+        "There are only two small facets that would fit together on one screen.",
+        "Each facet must be linkable as its own destination."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Keeps the entity in scope while its facets change, so context is never lost.",
+      "Avoids either an overwhelming single screen or a proliferation of near-identical screens.",
+      "New facets can be added without touching the surrounding navigation."
+    ],
+    "drawbacks": [
+      "Content in unopened tabs is easy to miss entirely.",
+      "Too many tabs recreate the crowding the pattern was meant to solve."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Entity Workspace",
+          "purpose": "workspace",
+          "suggested_components": ["header", "tabs", "table", "text_block", "button"],
+          "notes": "Model facets as capabilities of one screen unless a facet has its own flows and actions."
+        }
+      ],
+      "suggested_component_types": ["tabs", "header", "table", "text_block", "badge"],
+      "typical_flows": [
+        "List -> Entity workspace",
+        "Entity workspace -> Related entity",
+        "Entity workspace -> List"
+      ],
+      "ux_impacts": ["context preservation", "clarity", "scalability"]
+    },
+    "tags": [
+      "navigation", "tabs", "entity", "record", "workspace", "browse", "edit"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-02"]
+  },
+  {
+    "id": "UIKB-NAV-08",
+    "name": "Breadcrumb Trail",
+    "type": "navigation_pattern",
+    "description": "A screen reached through a hierarchy shows the path taken to arrive, with each ancestor directly clickable. It answers where the user is and lets them jump up any number of levels in one action rather than reversing step by step. It is the cheapest way to make a deep structure escapable, and it pairs with any pattern that nests.",
+    "applicability": {
+      "preconditions": [
+        "Screens are reached through a hierarchy at least three levels deep.",
+        "The hierarchy is stable enough that a path is meaningful."
+      ],
+      "when_not_to_use": [
+        "The structure is flat, where a breadcrumb states the obvious.",
+        "A screen is reached from many unrelated places, so no single path describes it."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Makes every ancestor reachable in one action instead of several.",
+      "Communicates position without occupying much space.",
+      "Removes dependence on browser history for going back."
+    ],
+    "drawbacks": [
+      "Misleading when a screen has several possible parents.",
+      "Adds no value in shallow structures."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Nested screen",
+          "purpose": "other",
+          "suggested_components": ["breadcrumb", "header"],
+          "notes": "Not a screen in itself; a component every screen below the second level should carry."
+        }
+      ],
+      "suggested_component_types": ["breadcrumb", "link", "header"],
+      "typical_flows": [
+        "Deep screen -> Any ancestor level",
+        "Deep screen -> Root"
+      ],
+      "ux_impacts": ["orientation", "recoverability", "efficiency"]
+    },
+    "tags": [
+      "navigation", "breadcrumb", "hierarchy", "orientation", "browse"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-05", "UIKB-NAV-02"]
+  },
+  {
+    "id": "UIKB-NAV-09",
+    "name": "Search-First Navigation",
+    "type": "navigation_pattern",
+    "description": "When a collection is too large to browse, search becomes the primary way in rather than a secondary refinement. The entry screen is a search field with results appearing in place, and browsing by category is offered as a fallback for users without a specific target. Results carry enough information to choose between them, and refinement never leaves the results screen.",
+    "applicability": {
+      "preconditions": [
+        "The collection is too large for a user to find an item by browsing.",
+        "Users usually arrive knowing roughly what they want."
+      ],
+      "when_not_to_use": [
+        "The collection is small enough to present in full.",
+        "Users are exploring without a target, where browsing must lead."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Shortest path to a known item, regardless of collection size.",
+      "Scales without the navigation structure changing.",
+      "Search terms reveal what users actually look for."
+    ],
+    "drawbacks": [
+      "Useless to a user who cannot name what they want, so browsing is still needed.",
+      "An empty result set is a dead end unless it suggests a route onward."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Search",
+          "purpose": "search",
+          "suggested_components": ["search_bar", "list_view", "card_grid", "select", "pagination"],
+          "notes": "Query, filtering, and sorting all refine this screen in place rather than navigating."
+        },
+        {
+          "name_hint": "Result Detail",
+          "purpose": "detail",
+          "suggested_components": ["header", "breadcrumb", "text_block", "button"],
+          "notes": "Returning must preserve the query and filters that produced the result."
+        }
+      ],
+      "suggested_component_types": ["search_bar", "list_view", "select", "pagination", "badge"],
+      "typical_flows": [
+        "Entry -> Search results",
+        "Search results -> Search results (query, filter, or sort changed)",
+        "Search results -> Result detail",
+        "Result detail -> Search results (query preserved)",
+        "Empty results -> Browse by category"
+      ],
+      "ux_impacts": ["findability", "efficiency", "scalability"]
+    },
+    "tags": [
+      "navigation", "search", "filter", "sort", "catalog", "browse", "results"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-02", "UIKB-ANTI-04"]
+  },
+  {
+    "id": "UIKB-NAV-10",
+    "name": "Public and Authenticated Split",
+    "type": "navigation_pattern",
+    "description": "The application separates what anyone may reach from what requires an identified user, and places the authentication gate exactly at that boundary rather than at the entrance. Public screens are the entry point and remain usable without an account; attempting a gated action prompts for sign-in and then returns the user to what they were doing. Which screens fall on which side is decided from the requirements, in particular from which actors perform them: functionality assigned to a guest, visitor, or anonymous actor must be reachable without signing in. Applications where every actor is authenticated are the opposite case, and there sign-in correctly is the entry point.",
+    "applicability": {
+      "preconditions": [
+        "Some functionality is available to unidentified users and some is not.",
+        "The requirements name an anonymous, guest, or visitor actor for part of the scope."
+      ],
+      "when_not_to_use": [
+        "Every requirement is performed by an authenticated role, where sign-in is the correct entry point.",
+        "There is no concept of an account at all."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [
+      "Lets users evaluate the application before committing to an account.",
+      "Puts the sign-in prompt at the moment its purpose is obvious, which raises completion.",
+      "Returning to the interrupted action after sign-in avoids losing the user's intent."
+    ],
+    "drawbacks": [
+      "Two states of every shared screen to design and reason about.",
+      "Preserving the pending action across authentication takes deliberate effort."
+    ],
+    "effects": {
+      "suggested_screens": [
+        {
+          "name_hint": "Public entry",
+          "purpose": "home",
+          "suggested_components": ["navbar", "hero", "card_grid", "button"],
+          "notes": "Reachable with no account; this is the entry point when guest actors exist."
+        },
+        {
+          "name_hint": "Sign In",
+          "purpose": "auth",
+          "suggested_components": ["form", "input_field", "button", "link", "alert"],
+          "notes": "Reached when a gated action is attempted, not placed in front of everything."
+        },
+        {
+          "name_hint": "Gated area",
+          "purpose": "hub",
+          "suggested_components": ["header", "card_grid", "link"],
+          "notes": "Only the screens the requirements actually place behind authentication."
+        }
+      ],
+      "suggested_component_types": ["form", "input_field", "button", "link", "alert"],
+      "typical_flows": [
+        "Public entry -> Public content (no account required)",
+        "Public content -> Sign in (a gated action was attempted)",
+        "Sign in -> The action that was interrupted",
+        "Sign in -> Register -> Sign in",
+        "Gated area -> Public content"
+      ],
+      "ux_impacts": ["conversion", "trust", "access clarity"]
+    },
+    "tags": [
+      "navigation", "auth", "authentication", "guest", "public", "access", "permissions", "login"
+    ],
+    "related_uikb_ids": ["UIKB-ANTI-02"]
+  }
+]

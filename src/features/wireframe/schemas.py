@@ -1,44 +1,59 @@
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Any
 
-from src.features.wireframe.engine.models.architecture_types import (
-    RequirementId,
-    RequirementPriority,
-    RequirementType,
-)
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from src.core.schemas import LLMParameters
 
 
 class RequirementIn(BaseModel):
-    # Same constraints as the engine's FormalRequirement, so that invalid input
-    # is rejected with a 422 instead of failing inside the pipeline.
-    model_config = ConfigDict(str_strip_whitespace=True)
+    """A functional requirement as the requirement feature produces it.
 
-    id: RequirementId
-    summary: str = Field(min_length=1)
-    description: str = Field(min_length=1)
-    type: RequirementType = RequirementType.functional
-    priority: RequirementPriority = RequirementPriority.must
-    actors: list[str] = Field(default_factory=list)
-    scenario_steps: list[str] = Field(default_factory=list)
+    Requirements are identified by ``ref`` throughout the pipeline. The database
+    ``id`` travels with them for traceability but is never shown to the model.
+    """
+
+    # Lets the agent tool validate the ORM rows it reads from the session.
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int | None = None
+    ref: str
+    title: str
+    description: str
+    goal: str = ""
+    stakeholders: str = ""
+    preconditions: str = ""
+    postconditions: str = ""
+    expected_behavior: str = ""
+    trigger: str = ""
+    inputs: str = ""
+    outputs: str = ""
+    extra: dict[str, Any] = Field(default_factory=dict)
+
+
+class UserStoryIn(BaseModel):
+    """A user story as the user story feature produces it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    # Stored stories have an integer id. Stories sent in an agent request are
+    # never stored, and carry the free text id the caller chose.
+    id: int | str
+    text: str
     acceptance_criteria: list[str] = Field(default_factory=list)
-    tags: list[str] = Field(default_factory=list)
+
+    @field_validator("acceptance_criteria", mode="before")
+    @classmethod
+    def _missing_criteria_as_empty(cls, value: list[str] | None) -> list[str]:
+        # Stories whose criteria were never generated carry None.
+        return value or []
 
 
 class GenerateWireframesIn(BaseModel):
-    requirements: list[RequirementIn]
-    # Unset provider, model and api_key come from the config (WIREFRAME_PROVIDER,
-    # WIREFRAME_MODEL and the provider's API key).
-    provider: str | None = None
-    model: str | None = None
-    temperature: float = 0.4
-    api_key: str | None = None
-    n_candidates: int = Field(default=1, ge=1)
-    use_constraints: bool = True
-    max_refinement_rounds: int = Field(default=2, ge=0)
+    requirements: list[RequirementIn] = Field(min_length=1)
+    user_stories: list[UserStoryIn] = Field(min_length=1)
+    llm: LLMParameters
 
 
 class GenerateWireframesOut(BaseModel):
     run_id: str
-    n_wireframes: int
-    n_diagrams: int
     errors_total: int
-    output_dir: str

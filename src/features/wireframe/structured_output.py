@@ -1,0 +1,47 @@
+"""Structured LLM output contract for wireframe generation."""
+
+from typing import Annotated
+
+from pydantic import Field
+
+from src.features.wireframe.domain_models.common import VERSION_PATTERN, StrictModel
+from src.features.wireframe.domain_models.wireframe import (
+    UIScreenBase,
+    NavigationFlowBase,
+    WireframeTraceLink,
+)
+
+
+class WireframeSkeletonSpec(StrictModel):
+    """
+    LLM-facing contract for the skeleton stage of generation.
+    """
+
+    spec_id: Annotated[
+        str,
+        Field(
+            pattern=VERSION_PATTERN,
+            default="1.0",
+            description="Version or revision identifier of this wireframe specification.",
+        ),
+    ]
+    app_name: Annotated[
+        str,
+        Field(min_length=1, description="Application or product name."),
+    ]
+    description: str = Field(
+        default="",
+        description="Brief scope covered by the generated wireframe.",
+    )
+    screens: list[UIScreenBase] = Field(
+        default_factory=list,
+        description="Application screens decided for this wireframe.",
+    )
+    flows: list[NavigationFlowBase] = Field(
+        default_factory=list,
+        description="Navigation flows connecting the screens.",
+    )
+    trace_links: list[WireframeTraceLink] = Field(
+        default_factory=list,
+        description="Links from requirements/user stories to screens that address them.",
+    )

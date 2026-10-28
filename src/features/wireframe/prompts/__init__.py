@@ -1,0 +1,32 @@
+from pathlib import Path
+from typing import Literal
+
+from src.core.prompts import get_prompt_render
+
+SKELETON_GENERATION_PROMPT = "wireframe_skeleton_prompt.md"
+SKELETON_REFINEMENT_PROMPT = "wireframe_skeleton_refinement_prompt.md"
+SKELETON_JUDGEMENT_PROMPT = "wireframe_skeleton_judgement_prompt.md"
+SKELETON_JUDGEMENT_CORRECTION_PROMPT = (
+    "wireframe_skeleton_judgement_correction_prompt.md"
+)
+SKELETON_FUNCTIONAL_REFINEMENT_PROMPT = (
+    "wireframe_skeleton_functional_refinement_prompt.md"
+)
+
+render = get_prompt_render(Path(__file__).parent)
+
+TemplateName = Literal[
+    "skeleton_generation",
+    "skeleton_refinement",
+    "skeleton_judgement",
+    "skeleton_judgement_correction",
+    "skeleton_functional_refinement",
+]
+
+TEMPLATES: dict[TemplateName, str] = {
+    "skeleton_generation": SKELETON_GENERATION_PROMPT,
+    "skeleton_refinement": SKELETON_REFINEMENT_PROMPT,
+    "skeleton_judgement": SKELETON_JUDGEMENT_PROMPT,
+    "skeleton_judgement_correction": SKELETON_JUDGEMENT_CORRECTION_PROMPT,
+    "skeleton_functional_refinement": SKELETON_FUNCTIONAL_REFINEMENT_PROMPT,
+}

@@ -1,106 +1,110 @@
 import pytest
 
 from src.core.exceptions.base import ValidationException
+from src.features.requirement.models import Requirement
+from src.features.user_story.models import UserStory
+from src.features.user_story.schemas import UserStoryIn as AgentUserStoryIn
 from src.features.wireframe import tools
-from src.features.wireframe.schemas import (
-    GenerateWireframesIn,
-    GenerateWireframesOut,
-    RequirementIn,
+from src.features.wireframe.domain_models.generation import WireframeGenerationResult
+from src.features.wireframe.handlers.generate_wireframes import (
+    GenerateWireframesHandler,
 )
+from src.features.wireframe.schemas import GenerateWireframesOut, UserStoryIn
 from src.kiotool import ToolDependencies
 from src.services.session.in_memory_session import InMemorySession
-from tests.features.requirement.factories import make_requirement
-from tests.features.wireframe.factories import ARTIFACTS, make_config
+from tests.features.wireframe.factories import (
+    FakeWireframeLLM,
+    RecordingLLMFactory,
+    make_requirement_payload,
+    make_user_story_payload,
+)
 
 
-@pytest.fixture(autouse=True)
-def _config(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tools, "read_config", make_config)
+def make_deps(
+    session: InMemorySession, factory: RecordingLLMFactory
+) -> ToolDependencies:
+    # The tool only uses the session and the LLM factory.
+    return ToolDependencies(session, factory, None, None, None)  # type: ignore[arg-type]
 
 
-def _deps(session: InMemorySession) -> ToolDependencies:
-    # The tool only uses the session.
-    return ToolDependencies(session, None, None, None, None)  # type: ignore[arg-type]
+def session_with(**values: object) -> tuple[InMemorySession, str]:
+    session = InMemorySession()
+    session_id = session.init_session()
+    for key, value in values.items():
+        session.store_value(session_id, key, value)
+    return session, session_id
 
 
 @pytest.mark.asyncio
-async def test_tool_maps_structured_requirements(
-    pipeline_calls: list[GenerateWireframesIn],
-) -> None:
-    session = InMemorySession()
-    session_id = session.init_session()
-    requirement = make_requirement(
-        id=7,
-        title="Log in",
-        description="The system shall let customers log in.",
-        stakeholders="Customer",
-        preconditions="The customer has an account.",
-        trigger="The customer submits the login form.",
-        inputs="Email and password.",
-        expected_behavior="The system checks the credentials.",
-        outputs="The customer dashboard.",
-        postconditions="The customer is authenticated.",
-    )
-    session.store_value(session_id, "requirements", [requirement])
+async def test_tool_generates_from_session_requirements_and_user_stories() -> None:
+    requirement = Requirement(**make_requirement_payload(), text="legacy")
+    story = UserStory(**make_user_story_payload(acceptance_criteria=None))
+    session, session_id = session_with(requirements=[requirement], user_stories=[story])
+    factory = RecordingLLMFactory(FakeWireframeLLM())
 
-    result = await tools.generate_wireframes(_deps(session), session_id)
+    result = await tools.generate_wireframes(make_deps(session, factory), session_id)
 
-    assert result == GenerateWireframesOut(**ARTIFACTS)
-    assert session.get_value(session_id, "wireframes", GenerateWireframesOut) == result
-    [call] = pipeline_calls
-    assert call.provider == "openai"
-    assert call.requirements == [
-        RequirementIn(
-            id="REQ-7",
-            summary="Log in",
-            description="The system shall let customers log in.",
-            actors=["Customer"],
-            scenario_steps=[
-                "Preconditions: The customer has an account.",
-                "Trigger: The customer submits the login form.",
-                "Inputs: Email and password.",
-                "Expected behavior: The system checks the credentials.",
-            ],
-            acceptance_criteria=[
-                "Outputs: The customer dashboard.",
-                "Postconditions: The customer is authenticated.",
-            ],
-        )
-    ]
+    assert result == GenerateWireframesOut(run_id=result.run_id, errors_total=0)
+    stored = session.get_value(session_id, "wireframes", WireframeGenerationResult)
+    assert stored.run_id == result.run_id
+    assert factory.requested == [("openai", "gpt-6-luna")]
 
 
 @pytest.mark.asyncio
-async def test_tool_skips_empty_requirement_fields(
-    pipeline_calls: list[GenerateWireframesIn],
-) -> None:
-    session = InMemorySession()
-    session_id = session.init_session()
-    requirement = make_requirement(id=1, stakeholders="", inputs="", outputs="")
-    session.store_value(session_id, "requirements", [requirement])
-
-    await tools.generate_wireframes(_deps(session), session_id)
-
-    [mapped] = pipeline_calls[0].requirements
-    assert mapped.actors == []
-    assert not any(step.startswith("Inputs:") for step in mapped.scenario_steps)
-    assert not any(c.startswith("Outputs:") for c in mapped.acceptance_criteria)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("stored", [None, []], ids=["missing", "empty"])
-async def test_tool_requires_requirements_in_session(
-    pipeline_calls: list[GenerateWireframesIn],
-    stored: list | None,
-) -> None:
-    session = InMemorySession()
-    session_id = session.init_session()
-    if stored is not None:
-        session.store_value(session_id, "requirements", stored)
+async def test_tool_requires_user_stories_in_session() -> None:
+    requirement = Requirement(**make_requirement_payload(), text="legacy")
+    session, session_id = session_with(requirements=[requirement])
 
     with pytest.raises(ValidationException) as exc_info:
-        await tools.generate_wireframes(_deps(session), session_id)
+        await tools.generate_wireframes(
+            make_deps(session, RecordingLLMFactory(FakeWireframeLLM())), session_id
+        )
+
+    assert (
+        exc_info.value.details["missing_tool_prerequisite"] == "generate_user_stories"
+    )
+
+
+@pytest.mark.asyncio
+async def test_tool_requires_requirements_in_session() -> None:
+    story = UserStory(**make_user_story_payload())
+    session, session_id = session_with(user_stories=[story])
+
+    with pytest.raises(ValidationException) as exc_info:
+        await tools.generate_wireframes(
+            make_deps(session, RecordingLLMFactory(FakeWireframeLLM())), session_id
+        )
 
     assert (
         exc_info.value.details["missing_tool_prerequisite"] == "generate_requirements"
     )
-    assert pipeline_calls == []
+
+
+@pytest.mark.asyncio
+async def test_stories_sent_in_the_agent_request_keep_or_get_an_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The agent stores request stories without saving them, so their id is the
+    # caller's text or absent.
+    stories = [
+        AgentUserStoryIn(
+            id="US-A", text="As a customer, I want to pay."
+        ).as_user_story(),
+        AgentUserStoryIn(text="As a customer, I want to log in.").as_user_story(),
+    ]
+    requirement = Requirement(**make_requirement_payload(), text="legacy")
+    session, session_id = session_with(requirements=[requirement], user_stories=stories)
+    received: list[UserStoryIn] = []
+
+    class RecordingHandler(GenerateWireframesHandler):
+        async def handle(self, requirements, user_stories):  # type: ignore[override]
+            received.extend(user_stories)
+            return await super().handle(requirements, user_stories)
+
+    monkeypatch.setattr(tools, "GenerateWireframesHandler", RecordingHandler)
+
+    await tools.generate_wireframes(
+        make_deps(session, RecordingLLMFactory(FakeWireframeLLM())), session_id
+    )
+
+    assert [story.id for story in received] == ["US-A", "US-2"]

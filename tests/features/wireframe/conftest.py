@@ -1,20 +1,13 @@
-from typing import Any
+from pathlib import Path
 
 import pytest
 
-from src.features.wireframe import generate_wireframes
-from src.features.wireframe.schemas import GenerateWireframesIn
-from tests.features.wireframe.factories import ARTIFACTS
+from src.features.wireframe.handlers import generate_wireframes
 
 
-@pytest.fixture
-def pipeline_calls(monkeypatch: pytest.MonkeyPatch) -> list[GenerateWireframesIn]:
-    """Replace the engine pipeline with a stub that records its requests."""
-    calls: list[GenerateWireframesIn] = []
-
-    def _execute_pipeline(req: GenerateWireframesIn) -> dict[str, Any]:
-        calls.append(req)
-        return ARTIFACTS
-
-    monkeypatch.setattr(generate_wireframes, "execute_pipeline", _execute_pipeline)
-    return calls
+@pytest.fixture(autouse=True)
+def development_output_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep the temporary development output of every run out of the repository."""
+    target = tmp_path / "wireframes"
+    monkeypatch.setattr(generate_wireframes, "DEVELOPMENT_OUTPUT_DIR", target)
+    return target

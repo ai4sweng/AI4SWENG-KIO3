@@ -1,117 +1,117 @@
-import pytest
+import json
+from pathlib import Path
 
-from src.core.exceptions.base import ValidationException
-from src.features.wireframe.generate_wireframes import GenerateWireframesHandler
-from src.features.wireframe.schemas import GenerateWireframesIn
+import httpx
+import openai
+import pytest
+from pydantic import ValidationError
+
+from src.core.exceptions.base import (
+    KioException,
+    ServiceUnavailableException,
+    ValidationException,
+)
+from src.features.wireframe.handlers.generate_wireframes import (
+    GenerateWireframesHandler,
+)
+from src.features.wireframe.schemas import RequirementIn, UserStoryIn
+from src.features.wireframe.structured_output import WireframeSkeletonSpec
 from tests.features.wireframe.factories import (
-    ARTIFACTS,
-    make_config,
-    make_requirement_in,
+    FakeWireframeLLM,
+    make_judgement,
+    make_requirement_payload,
+    make_skeleton,
+    make_user_story_payload,
 )
 
 
-def _request(**overrides: str) -> GenerateWireframesIn:
-    return GenerateWireframesIn(requirements=[make_requirement_in()], **overrides)
-
-
-@pytest.mark.asyncio
-async def test_handle_defaults_to_openai_with_the_config_key(
-    pipeline_calls: list[GenerateWireframesIn],
-) -> None:
-    handler = GenerateWireframesHandler(make_config())
-
-    result = await handler.handle(_request())
-
-    assert result.model_dump() == ARTIFACTS
-    [call] = pipeline_calls
-    assert (call.provider, call.model, call.api_key) == (
-        "openai",
-        "gpt-5.4-mini",
-        "sk-openai",
+def inputs() -> tuple[list[RequirementIn], list[UserStoryIn]]:
+    return (
+        [RequirementIn.model_validate(make_requirement_payload())],
+        [UserStoryIn.model_validate(make_user_story_payload())],
     )
 
 
 @pytest.mark.asyncio
-async def test_handle_uses_gemini_when_configured(
-    pipeline_calls: list[GenerateWireframesIn],
-) -> None:
-    config = make_config(WIREFRAME_PROVIDER="gemini", GEMINI_API_KEY="gemini-key")
-    handler = GenerateWireframesHandler(config)
+async def test_a_clean_skeleton_is_generated_and_judged_once() -> None:
+    llm = FakeWireframeLLM()
 
-    await handler.handle(_request())
+    result = await GenerateWireframesHandler(llm).handle(*inputs())
 
-    [call] = pipeline_calls
-    assert (call.provider, call.model, call.api_key) == (
-        "gemini",
-        "gemini-2.5-flash",
-        "gemini-key",
-    )
+    assert result.skeleton == make_skeleton()
+    assert result.validation_issues == []
+    assert result.errors_total == 0
+    assert result.judgement == make_judgement()
+    # Nothing to repair: one skeleton and one judgement, no refinement round.
+    assert llm.requested == ["WireframeSkeletonSpec", "WireframeJudgement"]
 
 
 @pytest.mark.asyncio
-async def test_handle_uses_the_configured_model(
-    pipeline_calls: list[GenerateWireframesIn],
+async def test_each_run_writes_its_development_output(
+    development_output_dir: Path,
 ) -> None:
-    handler = GenerateWireframesHandler(make_config(WIREFRAME_MODEL="gpt-5.4"))
+    result = await GenerateWireframesHandler(FakeWireframeLLM()).handle(*inputs())
 
-    await handler.handle(_request())
-
-    assert pipeline_calls[0].model == "gpt-5.4"
+    run_dir = development_output_dir / result.run_id
+    assert {path.name for path in run_dir.iterdir()} == {
+        "input.json",
+        "skeleton.json",
+        "result.json",
+        "flow.png",
+    }
+    skeleton = json.loads((run_dir / "skeleton.json").read_text(encoding="utf-8"))
+    assert skeleton["app_name"] == "Shop"
 
 
 @pytest.mark.asyncio
-async def test_handle_ignores_the_configured_model_for_another_provider(
-    pipeline_calls: list[GenerateWireframesIn],
-) -> None:
-    config = make_config(WIREFRAME_MODEL="gpt-5.4", GEMINI_API_KEY="gemini-key")
-    handler = GenerateWireframesHandler(config)
-
-    await handler.handle(_request(provider="gemini"))
-
-    [call] = pipeline_calls
-    assert (call.provider, call.model) == ("gemini", "gemini-2.5-flash")
-
-
-@pytest.mark.asyncio
-async def test_handle_keeps_the_choices_of_the_request(
-    pipeline_calls: list[GenerateWireframesIn],
-) -> None:
-    handler = GenerateWireframesHandler(make_config())
-
-    await handler.handle(
-        _request(provider="OpenAI", model="gpt-4o", api_key="sk-request")
-    )
-
-    [call] = pipeline_calls
-    assert (call.provider, call.model, call.api_key) == (
-        "openai",
-        "gpt-4o",
-        "sk-request",
-    )
-
-
-@pytest.mark.asyncio
-async def test_handle_rejects_gemini_without_a_key(
-    pipeline_calls: list[GenerateWireframesIn],
-) -> None:
-    handler = GenerateWireframesHandler(make_config(WIREFRAME_PROVIDER="gemini"))
+async def test_an_input_the_domain_rejects_is_a_validation_error() -> None:
+    requirements, user_stories = inputs()
+    requirements[0].title = "   "
 
     with pytest.raises(ValidationException):
-        await handler.handle(_request())
+        await GenerateWireframesHandler(FakeWireframeLLM()).handle(
+            requirements, user_stories
+        )
 
-    assert pipeline_calls == []
+
+class FailingSkeletonLLM(FakeWireframeLLM):
+    """Fails the skeleton generation call with the given exception."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+
+    async def generate_structured(self, prompt, response_format):  # type: ignore[override]
+        if response_format is WireframeSkeletonSpec:
+            raise self.error
+        return await super().generate_structured(prompt, response_format)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("provider", ["mistral", "huggingface"])
-async def test_handle_rejects_an_unsupported_provider(
-    pipeline_calls: list[GenerateWireframesIn],
-    provider: str,
-) -> None:
-    handler = GenerateWireframesHandler(make_config())
+async def test_a_provider_failure_during_generation_is_service_unavailable() -> None:
+    error = openai.APIConnectionError(
+        request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
+    )
 
-    with pytest.raises(ValidationException) as exc_info:
-        await handler.handle(_request(provider=provider))
+    with pytest.raises(ServiceUnavailableException) as exc_info:
+        await GenerateWireframesHandler(FailingSkeletonLLM(error)).handle(*inputs())
 
-    assert exc_info.value.details == {"allowed": ["openai", "gemini"]}
-    assert pipeline_calls == []
+    assert exc_info.value.code == 503
+    assert exc_info.value.details["provider_error"] == "APIConnectionError"
+
+
+@pytest.mark.asyncio
+async def test_an_answer_outside_the_schema_is_an_internal_error() -> None:
+    try:
+        WireframeSkeletonSpec.model_validate({})
+    except ValidationError as error:
+        invalid_answer = error
+
+    with pytest.raises(KioException) as exc_info:
+        await GenerateWireframesHandler(FailingSkeletonLLM(invalid_answer)).handle(
+            *inputs()
+        )
+
+    assert exc_info.value.code == 500
+    assert not isinstance(exc_info.value, ServiceUnavailableException)
+    assert exc_info.value.details["errors"]

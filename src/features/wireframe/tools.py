@@ -1,80 +1,88 @@
-from src.core.config import read_config
+from typing import TypeVar
+
 from src.core.exceptions.base import ValidationException
 from src.features.requirement.models import Requirement
-from src.features.wireframe.generate_wireframes import GenerateWireframesHandler
+from src.features.user_story.models import UserStory
+from src.features.wireframe.handlers.generate_wireframes import (
+    GenerateWireframesHandler,
+)
 from src.features.wireframe.schemas import (
-    GenerateWireframesIn,
     GenerateWireframesOut,
     RequirementIn,
+    UserStoryIn,
 )
 from src.kiotool import ToolDependencies, kiotool
+
+T = TypeVar("T")
 
 
 @kiotool(
     name="generate_wireframes",
-    description="""Generate low-fidelity UI wireframes (screens, their UI components and the navigation between them) from software requirements.
+    description="""Generate a low-fidelity wireframe skeleton from software requirements and user stories: the application screens, the navigation flows between them, and the trace links from each requirement and user story to the screens that support it.
 
     # Important
-    Wireframes are derived from the previously generated functional
-    requirements, so generate requirements first.
+    Wireframes are derived from the previously generated user stories and
+    functional requirements, so generate both first.
     """,
 )
 async def generate_wireframes(
     deps: ToolDependencies,
     session_id: str,
 ) -> GenerateWireframesOut:
-    try:
-        generated_requirements = deps.session.get_value(
-            session_id,
-            "requirements",
-            list[Requirement],
-        )
-    except KeyError:
-        generated_requirements = []
-
-    if not generated_requirements:
-        raise ValidationException(
-            message=(
-                "Wireframe generation requires requirements in session. "
-                "Run generate_requirements first."
-            ),
-            details={
-                "required_session_key": "requirements",
-                "missing_tool_prerequisite": "generate_requirements",
-            },
-        )
-
-    request_payload = GenerateWireframesIn(
-        requirements=[_to_requirement_in(req) for req in generated_requirements]
+    user_stories = _required_session_list(
+        deps, session_id, "user_stories", UserStory, "generate_user_stories"
+    )
+    requirements = _required_session_list(
+        deps, session_id, "requirements", Requirement, "generate_requirements"
     )
 
-    handler = GenerateWireframesHandler(read_config())
-    result = await handler.handle(request_payload)
+    llm = deps.llm_factory.get("openai", "gpt-6-luna")
+    handler = GenerateWireframesHandler(llm)
+    result = await handler.handle(
+        [RequirementIn.model_validate(requirement) for requirement in requirements],
+        [
+            _to_user_story_in(user_story, position)
+            for position, user_story in enumerate(user_stories, start=1)
+        ],
+    )
     deps.session.store_value(session_id, "wireframes", result)
 
-    return result
+    return GenerateWireframesOut(run_id=result.run_id, errors_total=result.errors_total)
 
 
-def _to_requirement_in(requirement: Requirement) -> RequirementIn:
-    """Map a structured functional requirement onto the wireframe engine input."""
-    return RequirementIn(
-        # The engine only accepts REQ-<n> ids; the database id keeps them unique.
-        id=f"REQ-{requirement.id}",
-        summary=requirement.title or requirement.text,
-        description=requirement.description or requirement.text,
-        actors=[requirement.stakeholders] if requirement.stakeholders else [],
-        scenario_steps=_labelled(
-            ("Preconditions", requirement.preconditions),
-            ("Trigger", requirement.trigger),
-            ("Inputs", requirement.inputs),
-            ("Expected behavior", requirement.expected_behavior),
-        ),
-        acceptance_criteria=_labelled(
-            ("Outputs", requirement.outputs),
-            ("Postconditions", requirement.postconditions),
-        ),
+def _to_user_story_in(user_story: UserStory, position: int) -> UserStoryIn:
+    """Map a session story, giving one sent without an id a positional one."""
+    # Stories sent in the agent request may omit their id, and every story needs
+    # one to be traced to the screens that support it.
+    story_id = user_story.id if user_story.id is not None else f"US-{position}"
+    return UserStoryIn(
+        id=story_id,
+        text=user_story.text,
+        acceptance_criteria=user_story.acceptance_criteria,
     )
 
 
-def _labelled(*fields: tuple[str, str]) -> list[str]:
-    return [f"{label}: {value}" for label, value in fields if value]
+def _required_session_list(
+    deps: ToolDependencies,
+    session_id: str,
+    key: str,
+    item: type[T],
+    producer: str,
+) -> list[T]:
+    """Read a non-empty list an earlier tool stored, naming that tool when absent."""
+    try:
+        values = deps.session.get_value(session_id, key, list[item])  # type: ignore[valid-type]
+    except KeyError:
+        values = []
+
+    if not values:
+        raise ValidationException(
+            message=(
+                f"Wireframe generation requires {key} in session. Run {producer} first."
+            ),
+            details={
+                "required_session_key": key,
+                "missing_tool_prerequisite": producer,
+            },
+        )
+    return values
