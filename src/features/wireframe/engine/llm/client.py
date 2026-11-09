@@ -12,10 +12,13 @@ Supported providers:
   HuggingFaceClient — local inference via transformers + xgrammar (stub)
   MockClient      — deterministic mock for unit tests
 """
+
 from __future__ import annotations
 
 import os
 from abc import ABC, abstractmethod
+
+from .openai_strict import drop_nulls, to_strict_schema
 
 
 class LLMClient(ABC):
@@ -54,8 +57,11 @@ class GeminiClient(LLMClient):
     ) -> None:
         api_key = api_key or os.getenv("GEMINI_API_KEY")
         if not api_key:
-            raise ValueError("GEMINI_API_KEY not found in environment or passed explicitly.")
+            raise ValueError(
+                "GEMINI_API_KEY not found in environment or passed explicitly."
+            )
         from google import genai  # noqa: PLC0415
+
         self.client = genai.Client(api_key=api_key)
         self.model_name = model_name
 
@@ -68,6 +74,7 @@ class GeminiClient(LLMClient):
         schema: dict | None = None,
     ) -> list[str]:
         from google.genai import types  # noqa: PLC0415
+
         config = types.GenerateContentConfig(
             temperature=temperature,
             response_mime_type="application/json" if schema else "text/plain",
@@ -95,8 +102,11 @@ class OpenAIClient(LLMClient):
     ) -> None:
         api_key = api_key or os.getenv("OPENAI_API_KEY")
         if not api_key:
-            raise ValueError("OPENAI_API_KEY not found in environment or passed explicitly.")
+            raise ValueError(
+                "OPENAI_API_KEY not found in environment or passed explicitly."
+            )
         from openai import OpenAI  # noqa: PLC0415
+
         self.client = OpenAI(api_key=api_key, base_url=base_url)
         self.model_name = model_name
 
@@ -119,16 +129,17 @@ class OpenAIClient(LLMClient):
                 "type": "json_schema",
                 "json_schema": {
                     "name": "wireframe_output",
-                    "schema": schema,
+                    "schema": to_strict_schema(schema),
                     "strict": True,
                 },
             }
         response = self.client.chat.completions.create(**kwargs)
-        return [
+        contents = [
             choice.message.content
             for choice in response.choices
             if choice.message.content
         ]
+        return [drop_nulls(c) for c in contents] if schema else contents
 
 
 class HuggingFaceClient(LLMClient):
@@ -148,7 +159,7 @@ class HuggingFaceClient(LLMClient):
             import torch
             from transformers import AutoTokenizer, AutoModelForCausalLM
             import xgrammar as xgr
-            from huggingface_hub import model_info as hf_model_info
+            from huggingface_hub import model_info as hf_model_info  # noqa: F401 (availability check)
         except ImportError as exc:
             raise ImportError(
                 "transformers, torch, xgrammar, and huggingface_hub are required for "

@@ -57,10 +57,13 @@ autogenerate to detect them (see the existing model imports there).
 All settings come from environment variables loaded into `Config`
 (`src/core/config.py`) via pydantic-settings, read from `.env` (copy
 `.env.template`). Required: `LOG_LEVEL`, `API_KEY`, `API_KEY_HEADER`,
-`OPENAI_API_KEY`, and the `DATABASE_*` vars. `DATABASE_URL` is derived from the
-`DATABASE_*` parts. Under Docker Compose the `DATABASE_*` values are injected by
-the compose file, so `.env` only needs the app secrets. Access config via the
-`ConfigDep` FastAPI dependency or `read_config()` (cached singleton).
+`OPENAI_API_KEY`, and the `DATABASE_*` vars. Optional: `WIREFRAME_PROVIDER`
+(`openai` by default, or `gemini`), `WIREFRAME_MODEL` and `GEMINI_API_KEY`, the
+LLM used by wireframe generation when a request does not choose one.
+`DATABASE_URL` is derived from the `DATABASE_*` parts. Under Docker Compose the
+`DATABASE_*` values are injected by the compose file, so `.env` only needs the
+app secrets. Access config via the `ConfigDep` FastAPI dependency or
+`read_config()` (cached singleton).
 
 ## Typing & structural compliance
 
@@ -92,9 +95,9 @@ General expectations for code you add or modify:
 ### Request flow
 
 `main.py` builds the app, registers exception handlers and the `LoggingMiddleware`,
-and mounts feature routers. The `user_story` and `requirement` routers are guarded
-by `WithAuthentication` (API-key header check in `src/core/authentication.py`);
-`health` and `agent` are open.
+and mounts feature routers. The `user_story`, `requirement`, `nf_requirement` and
+`wireframe` routers are guarded by `WithAuthentication` (API-key header check in
+`src/core/authentication.py`); `health` and `agent` are open.
 
 Each request flows: **router → controller → handler(s) → services**. Routers do
 HTTP wiring only; controllers orchestrate domain logic and shape responses (they
@@ -126,7 +129,12 @@ Depends(Concrete)]` aliases (e.g. `LLMFactoryDep`, `UserStoryRepositoryDep`,
 is a one-line change there.
 
 LLMs are obtained via `LLMFactory.get(provider, model)` — only `"openai"` is
-currently supported; unknown providers raise `ValidationException`.
+currently supported; unknown providers raise `ValidationException`. Known
+exception: the wireframe engine (`src/features/wireframe/engine/`, ported from
+a standalone project) keeps its own OpenAI and Gemini clients, because it needs
+raw JSON-schema constrained output and several candidates per call;
+`GenerateWireframesHandler` passes it the provider, model and API key resolved
+from `Config` (`WIREFRAME_*` settings).
 
 `InMemorySession` is a mock (process-global dict) used to pass state (e.g. input
 `text`, generated `user_stories`) between agent tool calls — not production-grade.

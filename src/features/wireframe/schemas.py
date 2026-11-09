@@ -1,12 +1,22 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from src.features.wireframe.engine.models.architecture_types import (
+    RequirementId,
+    RequirementPriority,
+    RequirementType,
+)
 
 
 class RequirementIn(BaseModel):
-    id: str
-    summary: str
-    description: str
-    type: str = "functional"
-    priority: str = "must"
+    # Same constraints as the engine's FormalRequirement, so that invalid input
+    # is rejected with a 422 instead of failing inside the pipeline.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: RequirementId
+    summary: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    type: RequirementType = RequirementType.functional
+    priority: RequirementPriority = RequirementPriority.must
     actors: list[str] = Field(default_factory=list)
     scenario_steps: list[str] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
@@ -15,8 +25,10 @@ class RequirementIn(BaseModel):
 
 class GenerateWireframesIn(BaseModel):
     requirements: list[RequirementIn]
-    provider: str = "gemini"
-    model: str = "gemini-2.5-flash"
+    # Unset provider, model and api_key come from the config (WIREFRAME_PROVIDER,
+    # WIREFRAME_MODEL and the provider's API key).
+    provider: str | None = None
+    model: str | None = None
     temperature: float = 0.4
     api_key: str | None = None
     n_candidates: int = Field(default=1, ge=1)

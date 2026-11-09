@@ -26,7 +26,7 @@
       "Adds a mandatory screen before the user reaches the core content.",
       "Password management friction if no 'Remember me' is provided."
     ],
-    "effects": {
+    "profile": {
       "suggested_screens": [
         {
           "name_hint": "Login",
@@ -46,8 +46,10 @@
         "Landing → Login → Dashboard",
         "Login → Register → Login",
         "Login → Forgot Password → Login"
-      ],
-      "ux_impacts": ["learnability", "trust", "efficiency"]
+      ]
+    },
+    "effects": {
+      "ux_effects": ["learnability", "trust", "efficiency"]
     },
     "evidence": [
       {
@@ -88,7 +90,7 @@
       "Minimum 4 screens (listing, detail, cart, checkout) increases navigation depth.",
       "Filtering UX can become complex as the number of attributes grows."
     ],
-    "effects": {
+    "profile": {
       "suggested_screens": [
         {
           "name_hint": "Product Listing",
@@ -122,8 +124,10 @@
       "typical_flows": [
         "Home → Product Listing → Product Detail → Cart → Checkout → Confirmation",
         "Home → Product Detail → Cart → Checkout"
-      ],
-      "ux_impacts": ["efficiency", "discoverability", "trust"]
+      ]
+    },
+    "effects": {
+      "ux_effects": ["efficiency", "discoverability", "trust"]
     },
     "evidence": [
       {

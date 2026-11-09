@@ -21,6 +21,9 @@ class InMemorySession(ISession):
         _IN_MEMORY_SESSION[session_id] = {}
         return session_id
 
+    def has_session(self, session_id: str) -> bool:
+        return session_id in _IN_MEMORY_SESSION
+
     def store_value(self, session_id: str, key: str, value: object) -> None:
         session = _IN_MEMORY_SESSION[session_id]
         session[key] = value

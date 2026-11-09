@@ -4,8 +4,8 @@
 # Date         : 2026-05-25
 # Feature      : Requirement generation
 # Description  : Unit tests for GenerateRequirementsHandler — verifies that LLM
-#                output is correctly parsed into Requirement model instances and
-#                persisted through the injected repository.
+#                structured output is correctly mapped into Requirement model
+#                instances and persisted through the injected repository.
 # =============================================================================
 
 import pytest
@@ -13,10 +13,12 @@ from pydantic import BaseModel
 
 from src.features.requirement.generate_requirements import GenerateRequirementsHandler
 from src.features.requirement.models import Requirement
+from src.features.requirement.structured_output import GeneratedRequirement
+from tests.features.requirement.factories import make_generated_requirement
 
 
 class _MockLLM:
-    def __init__(self, requirements: list[str]) -> None:
+    def __init__(self, requirements: list[GeneratedRequirement]) -> None:
         self._requirements = requirements
 
     async def generate_structured[T: BaseModel](
@@ -38,90 +40,73 @@ class _SpyRepo:
 
 @pytest.mark.asyncio
 async def test_handle_returns_one_requirement_per_item() -> None:
-    llm = _MockLLM(["REQ-001: First requirement.", "REQ-002: Second requirement."])
+    llm = _MockLLM(
+        [
+            make_generated_requirement(ref="SW-FUNC-001", title="First"),
+            make_generated_requirement(ref="SW-FUNC-002", title="Second"),
+        ]
+    )
     handler = GenerateRequirementsHandler(llm, _SpyRepo())
 
     result = await handler.handle("some text", domain="base")
 
     assert len(result) == 2
     assert all(isinstance(r, Requirement) for r in result)
-    assert result[0].text == "REQ-001: First requirement."
-    assert result[1].text == "REQ-002: Second requirement."
+    assert [r.ref for r in result] == ["SW-FUNC-001", "SW-FUNC-002"]
+    assert [r.title for r in result] == ["First", "Second"]
 
 
 @pytest.mark.asyncio
-async def test_handle_ignores_empty_items() -> None:
-    llm = _MockLLM(["REQ-001: First.", "", "REQ-002: Second.", ""])
-    handler = GenerateRequirementsHandler(llm, _SpyRepo())
+async def test_handle_maps_every_template_field() -> None:
+    generated = make_generated_requirement()
+    handler = GenerateRequirementsHandler(_MockLLM([generated]), _SpyRepo())
 
-    result = await handler.handle("text", domain="base")
+    (result,) = await handler.handle("text", domain="base")
 
-    assert len(result) == 2
+    for name, value in generated.model_dump().items():
+        assert getattr(result, name) == value
 
 
 @pytest.mark.asyncio
-async def test_handle_strips_whitespace_from_each_item() -> None:
-    llm = _MockLLM(["  REQ-001: Padded.  ", "  REQ-002: Also padded.  "])
-    handler = GenerateRequirementsHandler(llm, _SpyRepo())
+async def test_handle_fills_legacy_text_with_description() -> None:
+    generated = make_generated_requirement(description="The system shall do X.")
+    handler = GenerateRequirementsHandler(_MockLLM([generated]), _SpyRepo())
 
-    result = await handler.handle("text", domain="base")
+    (result,) = await handler.handle("text", domain="base")
 
-    assert result[0].text == "REQ-001: Padded."
-    assert result[1].text == "REQ-002: Also padded."
+    assert result.text == "The system shall do X."
 
 
 @pytest.mark.asyncio
 async def test_handle_returns_empty_list_when_llm_returns_no_requirements() -> None:
-    llm = _MockLLM([])
-    handler = GenerateRequirementsHandler(llm, _SpyRepo())
+    handler = GenerateRequirementsHandler(_MockLLM([]), _SpyRepo())
 
     result = await handler.handle("text", domain="base")
 
     assert result == []
-
-
-@pytest.mark.asyncio
-async def test_handle_returns_empty_list_when_items_are_only_whitespace() -> None:
-    llm = _MockLLM(["   ", "", "  "])
-    handler = GenerateRequirementsHandler(llm, _SpyRepo())
-
-    result = await handler.handle("text", domain="base")
-
-    assert result == []
-
-
-@pytest.mark.asyncio
-async def test_handle_single_item_response_produces_one_requirement() -> None:
-    llm = _MockLLM(["REQ-001: Only one requirement."])
-    handler = GenerateRequirementsHandler(llm, _SpyRepo())
-
-    result = await handler.handle("text", domain="base")
-
-    assert len(result) == 1
-    assert result[0].text == "REQ-001: Only one requirement."
 
 
 @pytest.mark.asyncio
 async def test_handle_persists_parsed_requirements_through_repository() -> None:
-    """Parsed requirements are saved via the repository, and its result is returned."""
-    llm = _MockLLM(["REQ-001: First.", "REQ-002: Second."])
+    """Mapped requirements are saved via the repository, and its result is returned."""
+    llm = _MockLLM(
+        [
+            make_generated_requirement(ref="SW-FUNC-001"),
+            make_generated_requirement(ref="SW-FUNC-002"),
+        ]
+    )
     repo = _SpyRepo()
     handler = GenerateRequirementsHandler(llm, repo)
 
     result = await handler.handle("text", domain="base")
 
     assert len(repo.save_calls) == 1
-    assert [r.text for r in repo.save_calls[0]] == [
-        "REQ-001: First.",
-        "REQ-002: Second.",
-    ]
+    assert [r.ref for r in repo.save_calls[0]] == ["SW-FUNC-001", "SW-FUNC-002"]
     assert result is repo.save_calls[0]
 
 
 @pytest.mark.asyncio
-async def test_handle_fpga_domain_passes_context_to_prompt(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_handle_fpga_domain_passes_context_to_prompt() -> None:
     """The FPGA domain injects toolchain context into the prompt."""
     captured_prompts: list[str] = []
 
@@ -130,7 +115,7 @@ async def test_handle_fpga_domain_passes_context_to_prompt(
             self, prompt: str, response_format: type[T]
         ) -> T:
             captured_prompts.append(prompt)
-            return response_format(requirements=["REQ-001: Captured."])
+            return response_format(requirements=[make_generated_requirement()])
 
     handler = GenerateRequirementsHandler(_CapturingLLM(), _SpyRepo())
 

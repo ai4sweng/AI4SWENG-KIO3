@@ -7,6 +7,7 @@ from src.core.dependencies import (
     SessionDep,
     UserStoryRepositoryDep,
 )
+from src.core.exceptions.base import ErrorType, KioException, NotFoundException
 from src.core.schemas import KioRequest, KioResponse
 from src.kiotool.agent import (
     _TOOL_REGISTRY,
@@ -14,7 +15,7 @@ from src.kiotool.agent import (
     ToolDependencies,
     get_plan_agent,
 )
-from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut
+from src.kiotool.schemas import AgentExecutionIn, AgentExecutionOut, ToolErrorOut
 
 
 class AgentController:
@@ -44,7 +45,7 @@ class AgentController:
             self.requirement_repo,
             self.nf_requirement_repo,
         )
-        session_id = self.session.init_session()
+        session_id = self._resolve_session_id(request)
         self._unpack_into_session(request, session_id)
 
         # plan
@@ -54,16 +55,21 @@ class AgentController:
         logger.debug(f"agent plan: {plan}")
 
         # execute
-        execution_result = AgentExecutionOut()
+        execution_result = AgentExecutionOut(session_id=session_id)
 
         for tool_name in plan:
             tool = TOOL_MAP[tool_name]  # type: ignore
-            logger.debug(f"executing tool: {tool_name}")
-            tool_result = await tool.fn(deps, session_id)
-            logger.debug(f"tool executed: {tool_name}")
+            try:
+                tool_result = await tool.fn(deps, session_id)
+            except Exception as exc:
+                # Report the failed step and go on, so the results of the
+                # other steps are not lost.
+                logger.opt(exception=exc).error("tool {} failed", tool_name)
+                execution_result.errors.append(_tool_error(tool_name, exc))
+                continue
 
             match tool_name:
-                case "generate_user_stories":
+                case "generate_user_stories" | "refine_user_stories":
                     execution_result.user_stories = tool_result
                 case "evaluate_user_stories":
                     execution_result.evaluation = tool_result
@@ -83,6 +89,8 @@ class AgentController:
                     | "refine_non_functional_requirements"
                 ):
                     execution_result.nf_requirements = tool_result
+                case "generate_wireframes":
+                    execution_result.wireframes = tool_result
                 case _:
                     pass
 
@@ -96,16 +104,24 @@ class AgentController:
         result = await agent.run(prompt)
         return result.output  # type: ignore
 
+    def _resolve_session_id(self, request: KioRequest[AgentExecutionIn]) -> str:
+        session_id = request.payload.session_id
+        if session_id is None:
+            return self.session.init_session()
+
+        if not self.session.has_session(session_id):
+            raise NotFoundException(
+                message="Session not found!",
+                details={"session_id": session_id},
+            )
+        return session_id
+
     def _unpack_into_session(
         self,
         request: KioRequest[AgentExecutionIn],
         session_id: str,
     ) -> None:
-        # Just in case a retrieve tool is called before its generate counterpart
-        # TODO: this runs on every request and would wipe state from a reused session.
-        # When sessions become persistent across requests, seed only on session creation
-        self.session.store_value(session_id, "requirements", [])
-        self.session.store_value(session_id, "nf_requirements", [])
+        self.session.store_value(session_id, "prompt", request.payload.prompt)
 
         if request.payload.text is not None:
             self.session.store_value(session_id, "text", request.payload.text)
@@ -116,3 +132,18 @@ class AgentController:
                 "user_stories",
                 [us.as_user_story() for us in request.payload.user_stories],
             )
+
+
+def _tool_error(tool_name: str, exc: Exception) -> ToolErrorOut:
+    if isinstance(exc, KioException):
+        return ToolErrorOut(
+            tool=tool_name,
+            type=exc.type,
+            message=exc.message,
+            details=exc.details,
+        )
+    return ToolErrorOut(
+        tool=tool_name,
+        type=ErrorType.INTERNAL_ERROR,
+        message=f"{type(exc).__name__}: {exc}",
+    )

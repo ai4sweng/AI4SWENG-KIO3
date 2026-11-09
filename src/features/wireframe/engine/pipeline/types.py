@@ -4,9 +4,10 @@ types.py
 Pipeline configuration and run artifact dataclasses.
 
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -21,24 +22,26 @@ if TYPE_CHECKING:
 @dataclass
 class PipelineConfig:
     """All tunable parameters for a WirePlanner pipeline run."""
+
     output_dir: Path
     run_id: str | None = None
 
     # LLM settings
-    provider: str = "gemini"                     # gemini | openai | huggingface
+    provider: str = "gemini"  # gemini | openai | huggingface
     model_name: str = "gemini-2.5-flash"
-    temperature: float = 0.4                     # lower than ArchPlanner — less creative needed
-    api_key: str | None = None
-    n_candidates: int = 1                        # wireframes benefit less from diversity
+    temperature: float = 0.4  # lower than ArchPlanner — less creative needed
+    api_key: str | None = field(default=None, repr=False)  # keep keys out of logs
+    n_candidates: int = 1  # wireframes benefit less from diversity
 
     # Generation constraints
-    use_constraints: bool = True                 # JSON Schema constrained generation
+    use_constraints: bool = True  # JSON Schema constrained generation
     max_refinement_rounds: int = 2
 
 
 @dataclass
 class RunArtifacts:
     """Aggregates all outputs produced by a pipeline run."""
+
     run_id: str
     output_dir: Path
 

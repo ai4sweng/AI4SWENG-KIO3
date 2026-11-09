@@ -11,7 +11,7 @@ In this context, "observable" means that someone other than the author can verif
 {% block template %}
 # Template for each requirement
 The following fields comprise the base template of a requirement:
-- ID (format SW-FUNC-XXX, unique and stable)
+- Ref (reference code, format SW-FUNC-XXX, unique and stable)
 - Name / Title (short, behavior-oriented)
 - Description
 - Goal or purpose
@@ -29,11 +29,9 @@ The following fields comprise the base template of a requirement:
 {% block mandatory_info %}{% endblock %}
 
 # Output format
-By default, deliver the requirements as structured cards with the indicated fields. If the user provides a vague statement, first show them the problem (what is missing: trigger, interface, threshold, verification).
-
-Return the requirements as a list, where each entry contains exactly one complete requirement.
+Return the requirements as a list, where each entry contains exactly one complete requirement with every field of the template filled in. Field values are plain text: do not use markdown, bullet points, or nested structures inside a field.
 Do not add introductions, explanations, or conclusions.
-If no valid requirements are identified, return an empty list.
+If the input text is too vague to derive a verifiable requirement (the trigger, interface, threshold, or verification is missing), do not invent the missing details. If no valid requirements are identified, return an empty list.
 
 # Input text
 

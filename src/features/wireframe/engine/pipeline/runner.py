@@ -5,11 +5,14 @@ Pipeline orchestrator — mirrors ArchPlanner's runner.py in structure.
 Coordinates all steps, handles incremental checkpointing, and returns
 a RunArtifacts object.
 """
+
 from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
+
+from loguru import logger
 
 from .types import PipelineConfig, RunArtifacts
 from .steps import (
@@ -50,21 +53,23 @@ def run_pipeline(
         f"run_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
         f"_{uuid.uuid4().hex[:8]}"
     )
-    print(f"\n>>> Starting WirePlanner pipeline run: {run_id}")
+    logger.info(f">>> Starting WirePlanner pipeline run: {run_id}")
     run_dir = ensure_run_dir(config.output_dir, run_id)
-    print(f"    Checkpoint directory: {run_dir}")
+    logger.info(f"    Checkpoint directory: {run_dir}")
 
     # ── 1. Retrieve ────────────────────────────────────────────────────────────
-    print(f"--- Step 1/7: Retrieving UIAKB context ({len(requirements)} requirements)...")
+    logger.info(
+        f"--- Step 1/7: Retrieving UIAKB context ({len(requirements)} requirements)..."
+    )
     hits = retrieve_step(requirements, akb_entries)
-    print(f"    Found {len(hits)} relevant UI patterns.")
+    logger.info(f"    Found {len(hits)} relevant UI patterns.")
 
     # ── 2. Prompt ──────────────────────────────────────────────────────────────
-    print("--- Step 2/7: Assembling LLM prompt...")
+    logger.info("--- Step 2/7: Assembling LLM prompt...")
     prompt = prompt_step(requirements, hits)
 
     # ── 3. Generate ────────────────────────────────────────────────────────────
-    print(
+    logger.info(
         f"--- Step 3/7: Generating {config.n_candidates} candidate(s) via "
         f"{config.provider} ({config.model_name})..."
     )
@@ -78,30 +83,32 @@ def run_pipeline(
         client = GeminiClient(model_name=config.model_name, api_key=config.api_key)
 
     raw_responses = generation_step(
-        client, prompt,
+        client,
+        prompt,
         n=config.n_candidates,
         temperature=config.temperature,
         use_constraints=config.use_constraints,
     )
-    print(f"    Received {len(raw_responses)} response(s).")
+    logger.info(f"    Received {len(raw_responses)} response(s).")
 
     # ── 4. Process ────────────────────────────────────────────────────────────
-    print("--- Step 4/7: Parsing and validating candidates...")
+    logger.info("--- Step 4/7: Parsing and validating candidates...")
     wireframes, issues = processing_step(raw_responses)
     initial_issues = [list(iss) for iss in issues]
 
     for i, iss in enumerate(issues):
         n_err = sum(1 for x in iss if x.severity == "error")
         status = "OK" if n_err == 0 else "FAIL"
-        print(f"    Candidate {i}: {status} ({n_err} errors, "
-              f"{len(iss) - n_err} warnings)")
+        logger.info(
+            f"    Candidate {i}: {status} ({n_err} errors, {len(iss) - n_err} warnings)"
+        )
 
     # ── 5. Refine ─────────────────────────────────────────────────────────────
     refinement_history: list[dict] = []
     max_rounds = config.max_refinement_rounds
 
     if max_rounds > 0:
-        print(f"--- Step 5/7: Refinement loop (max {max_rounds} round(s))...")
+        logger.info(f"--- Step 5/7: Refinement loop (max {max_rounds} round(s))...")
         for i in range(len(raw_responses)):
             current_raw = raw_responses[i]
             current_issues = issues[i]
@@ -110,17 +117,22 @@ def run_pipeline(
             for rnd in range(max_rounds):
                 if not errors:
                     break
-                print(f"    Refining candidate {i} — round {rnd + 1} "
-                      f"({len(errors)} error(s))...")
+                logger.info(
+                    f"    Refining candidate {i} — round {rnd + 1} "
+                    f"({len(errors)} error(s))..."
+                )
                 entry: dict = {
-                    "candidate_index": i, "round": rnd + 1,
+                    "candidate_index": i,
+                    "round": rnd + 1,
                     "errors_before": [
                         {"layer": e.layer, "path": e.path, "message": e.message}
                         for e in errors
                     ],
                 }
                 refined_raw = refinement_step(
-                    client, current_raw, errors,
+                    client,
+                    current_raw,
+                    errors,
                     temperature=config.temperature,
                     use_constraints=config.use_constraints,
                 )
@@ -128,7 +140,7 @@ def run_pipeline(
                 if refined_wfs:
                     new_issues = refined_iss_list[0]
                     new_errors = [x for x in new_issues if x.severity == "error"]
-                    print(f"      Errors: {len(errors)} → {len(new_errors)}")
+                    logger.info(f"      Errors: {len(errors)} → {len(new_errors)}")
                     entry["success"] = True
                     entry["errors_after"] = [
                         {"layer": e.layer, "path": e.path, "message": e.message}
@@ -140,32 +152,36 @@ def run_pipeline(
                     current_issues = new_issues
                     errors = new_errors
                 else:
-                    print("      Refinement produced unparseable JSON — keeping current.")
+                    logger.warning(
+                        "      Refinement produced unparseable JSON — keeping current."
+                    )
                     entry["success"] = False
                     entry["errors_after"] = entry["errors_before"]
                 refinement_history.append(entry)
 
             if errors:
-                print(f"    Candidate {i}: still {len(errors)} error(s) after refinement.")
+                logger.warning(
+                    f"    Candidate {i}: still {len(errors)} error(s) after refinement."
+                )
     else:
-        print("--- Step 5/7: Refinement skipped (rounds=0).")
+        logger.info("--- Step 5/7: Refinement skipped (rounds=0).")
 
     # Re-parse final raw responses to rebuild wireframes list
     wireframes, issues = processing_step(raw_responses)
 
-    unresolved = [i for i, iss in enumerate(issues) if any(x.severity == "error" for x in iss)]
+    unresolved = [
+        i for i, iss in enumerate(issues) if any(x.severity == "error" for x in iss)
+    ]
     if unresolved:
-        print(f"    Warning: {len(unresolved)} candidate(s) still have errors.")
+        logger.warning(f"    {len(unresolved)} candidate(s) still have errors.")
 
     # ── 6. Render ─────────────────────────────────────────────────────────────
-    print(f"--- Step 6/7: Rendering {len(wireframes)} SVG diagram(s)...")
+    logger.info(f"--- Step 6/7: Rendering {len(wireframes)} SVG diagram(s)...")
     svgs = diagram_step(wireframes)
-    print(f"    Rendered {len(svgs)} SVG(s).")
+    logger.info(f"    Rendered {len(svgs)} SVG(s).")
 
     # ── 7. Metrics + Artifacts ────────────────────────────────────────────────
-    n_total_errors = sum(
-        sum(1 for x in iss if x.severity == "error") for iss in issues
-    )
+    n_total_errors = sum(sum(1 for x in iss if x.severity == "error") for iss in issues)
     metrics: dict = {
         "n_requested": config.n_candidates,
         "n_generated": len(raw_responses),
@@ -191,7 +207,7 @@ def run_pipeline(
         metrics=metrics,
     )
 
-    print(f"--- Step 7/7: Saving artifacts to {run_dir}...")
+    logger.info(f"--- Step 7/7: Saving artifacts to {run_dir}...")
     save_run_artifacts(artifacts)
-    print(f">>> Pipeline complete. Run ID: {run_id}\n")
+    logger.info(f">>> Pipeline complete. Run ID: {run_id}")
     return artifacts
