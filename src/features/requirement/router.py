@@ -6,7 +6,7 @@ from src.core.schemas import KioRequest, KioResponse
 from src.features.requirement.controller import RequirementController
 from src.features.requirement.schemas import (
     GenerateRequirementsIn,
-    GenerateRequirementsOut,
+    RequirementsOut,
 )
 
 router = APIRouter(prefix="/requirements", tags=["Requirements"])
@@ -17,11 +17,11 @@ RequirementControllerDep = Annotated[
 
 @router.post(
     "/",
-    response_model=KioResponse[GenerateRequirementsOut],
+    response_model=KioResponse[RequirementsOut],
     status_code=status.HTTP_201_CREATED,
 )
 async def post_generate_requirements(
     request: KioRequest[GenerateRequirementsIn],
     requirement_controller: RequirementControllerDep,
-) -> KioResponse[GenerateRequirementsOut]:
+) -> KioResponse[RequirementsOut]:
     return await requirement_controller.post_generate_requirements(request)

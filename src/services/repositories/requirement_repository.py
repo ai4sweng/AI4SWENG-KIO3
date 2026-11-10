@@ -1,5 +1,5 @@
 from loguru import logger
-from sqlalchemy import insert
+from sqlalchemy import delete, insert, update
 
 from src.core.database import AsyncSessionDep
 from src.features.requirement.models import Requirement
@@ -22,3 +22,22 @@ class RequirementRepository(IRequirementRepository):
         await self.session.flush()
 
         return list(result.scalars().all())
+
+    async def update(self, requirement_id: int, data: dict) -> Requirement | None:
+        logger.debug("updating requirement {}", requirement_id)
+        query = (
+            update(Requirement)
+            .where(Requirement.id == requirement_id)
+            .values(**data)
+            .returning(Requirement)
+        )
+        result = await self.session.execute(query)
+        await self.session.flush()
+        return result.scalars().first()
+
+    async def delete(self, requirement_id: int) -> bool:
+        logger.debug("deleting requirement {}", requirement_id)
+        query = delete(Requirement).where(Requirement.id == requirement_id)
+        result = await self.session.execute(query)
+        await self.session.flush()
+        return result.rowcount > 0

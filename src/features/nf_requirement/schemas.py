@@ -14,5 +14,5 @@ class GenerateNFRequirementsIn(BaseModel):
     llm: LLMParameters
 
 
-class GenerateNFRequirementsOut(BaseModel):
+class NFRequirementsOut(BaseModel):
     nf_requirements: list[NFRequirementOut]

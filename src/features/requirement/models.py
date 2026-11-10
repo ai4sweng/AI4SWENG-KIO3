@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import String, Text
+from sqlalchemy import ARRAY, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,6 +29,9 @@ class Requirement(Base):
     # Backwards-compatible plain-text view of the requirement, kept for
     # consumers that still read `Requirement.text` (mirrors `description`).
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    acceptance_criteria: Mapped[list[str] | None] = mapped_column(
+        ARRAY(Text), nullable=True
+    )
 
     def as_dict(self) -> dict[str, Any]:
         # `id` is omitted on purpose: it is assigned by the database.
@@ -46,4 +49,5 @@ class Requirement(Base):
             "outputs": self.outputs,
             "extra": self.extra or {},
             "text": self.text,
+            "acceptance_criteria": self.acceptance_criteria,
         }

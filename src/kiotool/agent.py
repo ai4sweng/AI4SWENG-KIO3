@@ -98,7 +98,7 @@ def get_plan_agent() -> Agent[None, Any]:
     _ToolName = Literal[tuple(tool.name for tool in _TOOL_REGISTRY)]
 
     model = OpenAIChatModel(
-        "gpt-5.4",
+        "gpt-5.5",
         provider=OpenAIProvider(api_key=read_config().OPENAI_API_KEY),
     )
 

@@ -7,7 +7,7 @@ from src.features.requirement.generate_requirements import (
 )
 from src.features.requirement.schemas import (
     GenerateRequirementsIn,
-    GenerateRequirementsOut,
+    RequirementsOut,
     RequirementOut,
 )
 
@@ -24,7 +24,7 @@ class RequirementController:
     async def post_generate_requirements(
         self,
         request: KioRequest[GenerateRequirementsIn],
-    ) -> KioResponse[GenerateRequirementsOut]:
+    ) -> KioResponse[RequirementsOut]:
         logger.trace("generating requirements")
         payload = request.payload
 
@@ -50,5 +50,5 @@ class RequirementController:
 
         requirements_out = [RequirementOut.model_validate(req) for req in requirements]
 
-        data = GenerateRequirementsOut(requirements=requirements_out)
+        data = RequirementsOut(requirements=requirements_out)
         return KioResponse(data=data)

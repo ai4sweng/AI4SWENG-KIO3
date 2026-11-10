@@ -6,3 +6,13 @@ class GeneratedNFRequirements(BaseModel):
 
     rationale: str
     nf_requirements: list[str]
+
+
+class NFRequirementUpdate(BaseModel):
+    id: int
+    text: str
+
+
+class RefinedNFRequirements(BaseModel):
+    updates: list[NFRequirementUpdate]
+    deleted_ids: list[int]

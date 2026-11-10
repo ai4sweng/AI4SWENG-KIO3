@@ -73,17 +73,28 @@ class AgentController:
                     execution_result.user_stories = tool_result
                 case "evaluate_user_stories":
                     execution_result.evaluation = tool_result
-                case "generate_acceptance_criteria":
+                case "generate_user_story_acceptance_criteria":
                     execution_result.acceptance_criteria = tool_result
-                case "generate_requirements":
+                case (
+                    "generate_requirements"
+                    | "retrieve_functional_requirements"
+                    | "refine_functional_requirements"
+                ):
                     execution_result.requirements = tool_result
-                case "generate_nf_requirements":
+                case "generate_requirements_acceptance_criteria":
+                    execution_result.requirements_acceptance_criteria = tool_result
+                case (
+                    "generate_nf_requirements"
+                    | "retrieve_non_functional_requirements"
+                    | "refine_non_functional_requirements"
+                ):
                     execution_result.nf_requirements = tool_result
                 case "generate_wireframes":
                     execution_result.wireframes = tool_result
                 case _:
                     pass
 
+        logger.info(f"agent execution finished, executed plan: {plan}")
         return KioResponse(data=execution_result)
 
     async def post_plan(self, request: KioRequest[AgentExecutionIn]) -> list[str]:
@@ -96,7 +107,13 @@ class AgentController:
     def _resolve_session_id(self, request: KioRequest[AgentExecutionIn]) -> str:
         session_id = request.payload.session_id
         if session_id is None:
-            return self.session.init_session()
+            session_id = self.session.init_session()
+            # Just in case a retrieve tool is called before its generate
+            # counterpart. Seeded only on creation so a reused session keeps
+            # the state of previous requests.
+            self.session.store_value(session_id, "requirements", [])
+            self.session.store_value(session_id, "nf_requirements", [])
+            return session_id
 
         if not self.session.has_session(session_id):
             raise NotFoundException(

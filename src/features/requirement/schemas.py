@@ -29,5 +29,14 @@ class GenerateRequirementsIn(BaseModel):
     use_case: UseCasesType = "fpga"
 
 
-class GenerateRequirementsOut(BaseModel):
+class RequirementsOut(BaseModel):
     requirements: list[RequirementOut]
+
+
+class AcceptanceCriteriaForRequirementOut(BaseModel):
+    requirement: RequirementOut
+    acceptance_criteria: list[str]
+
+
+class GenerateRequirementsAcceptanceCriteriaAggregateOut(BaseModel):
+    results: list[AcceptanceCriteriaForRequirementOut]

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from main import app
 from src.core.exceptions.base import ValidationException
-from src.features.nf_requirement.schemas import GenerateNFRequirementsOut
+from src.features.nf_requirement.schemas import NFRequirementsOut
 from src.features.wireframe.schemas import GenerateWireframesOut
 from src.kiotool import ToolDependencies
 from src.kiotool import controller as agent_controller
@@ -50,8 +50,8 @@ async def _wireframes_provider_down(deps: ToolDependencies, session_id: str) -> 
 
 async def _nf_requirements(
     deps: ToolDependencies, session_id: str
-) -> GenerateNFRequirementsOut:
-    return GenerateNFRequirementsOut(nf_requirements=[])
+) -> NFRequirementsOut:
+    return NFRequirementsOut(nf_requirements=[])
 
 
 async def _wireframes(deps: ToolDependencies, session_id: str) -> GenerateWireframesOut:

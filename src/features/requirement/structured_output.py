@@ -32,3 +32,26 @@ class GeneratedRequirements(BaseModel):
     """A set of functional requirements generated from a source text."""
 
     requirements: list[GeneratedRequirement]
+
+
+class RequirementAcceptanceCriteria(BaseModel):
+    """Acceptance criteria for a functional requirement."""
+
+    # requirement not used after generation, but could be useful ... \
+    # ... for the model to generate the criteria
+    requirement: str
+    criteria: list[str]
+
+
+class RequirementUpdate(BaseModel):
+    """The complete new version of an existing requirement, referenced by its id."""
+
+    id: int
+    requirement: GeneratedRequirement
+
+
+class RefinedRequirements(BaseModel):
+    """UPDATE/DELETE operations to apply to an existing set of requirements."""
+
+    updates: list[RequirementUpdate]
+    deleted_ids: list[int]
