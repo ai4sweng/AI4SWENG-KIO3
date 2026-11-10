@@ -14,9 +14,9 @@ from typing import Type, TypeVar
 
 import pytest
 
-from src.features.requirement.models import Requirement
 from src.features.requirement.tools import retrieve_functional_requirements
 from src.kiotool import ToolDependencies
+from tests.features.requirement.factories import make_requirement
 
 T = TypeVar("T")
 
@@ -58,16 +58,16 @@ async def test_returns_requirements_stored_in_session() -> None:
         session_id,
         "requirements",
         [
-            Requirement(id=1, text="REQ-001: First requirement."),
-            Requirement(id=2, text="REQ-002: Second requirement."),
+            make_requirement(id=1, ref="SW-FUNC-001", title="First requirement"),
+            make_requirement(id=2, ref="SW-FUNC-002", title="Second requirement"),
         ],
     )
 
     result = await retrieve_functional_requirements(_make_deps(session), session_id)
 
-    assert [r.text for r in result.requirements] == [
-        "REQ-001: First requirement.",
-        "REQ-002: Second requirement.",
+    assert [(r.ref, r.title) for r in result.requirements] == [
+        ("SW-FUNC-001", "First requirement"),
+        ("SW-FUNC-002", "Second requirement"),
     ]
     assert [r.id for r in result.requirements] == [1, 2]
 

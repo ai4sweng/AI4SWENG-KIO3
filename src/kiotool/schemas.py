@@ -37,7 +37,10 @@ class AgentExecutionOut(BaseModel):
     user_stories: GenerateUserStoriesOut | None = None
     evaluation: EvaluateUserStoriesAggregateOut | None = None
     acceptance_criteria: GenerateAcceptanceCriteriaAggregateOut | None = None
-    requirements: GenerateRequirementsOut | None = None
-    nf_requirements: GenerateNFRequirementsOut | None = None
+    requirements: RequirementsOut | None = None
+    requirements_acceptance_criteria: (
+        GenerateRequirementsAcceptanceCriteriaAggregateOut | None
+    ) = None
+    nf_requirements: NFRequirementsOut | None = None
     wireframes: GenerateWireframesOut | None = None
     errors: list[ToolErrorOut] = Field(default_factory=list)

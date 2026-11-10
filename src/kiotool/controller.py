@@ -107,7 +107,13 @@ class AgentController:
     def _resolve_session_id(self, request: KioRequest[AgentExecutionIn]) -> str:
         session_id = request.payload.session_id
         if session_id is None:
-            return self.session.init_session()
+            session_id = self.session.init_session()
+            # Just in case a retrieve tool is called before its generate
+            # counterpart. Seeded only on creation so a reused session keeps
+            # the state of previous requests.
+            self.session.store_value(session_id, "requirements", [])
+            self.session.store_value(session_id, "nf_requirements", [])
+            return session_id
 
         if not self.session.has_session(session_id):
             raise NotFoundException(

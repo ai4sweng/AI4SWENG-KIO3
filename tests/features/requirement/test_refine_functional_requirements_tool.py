@@ -20,6 +20,10 @@ from src.features.requirement.models import Requirement
 from src.features.requirement.tools import refine_functional_requirements
 from src.kiotool import ToolDependencies
 from src.services.interfaces import ILLM
+from tests.features.requirement.factories import (
+    make_generated_requirement,
+    make_requirement,
+)
 
 T = TypeVar("T")
 
@@ -50,7 +54,16 @@ class _MockLLM:
         self, prompt: str, response_format: type[T]
     ) -> T:
         return response_format(
-            updates=[{"id": 2, "text": "REQ-002: Reworded."}],
+            updates=[
+                {
+                    "id": 2,
+                    "requirement": make_generated_requirement(
+                        ref="SW-FUNC-002",
+                        title="Reworded requirement",
+                        description="The system shall do the reworded thing.",
+                    ),
+                }
+            ],
             deleted_ids=[1],
         )
 
@@ -65,7 +78,7 @@ class _MockRequirementRepository:
         return requirements
 
     async def update(self, requirement_id: int, data: dict) -> Requirement | None:
-        return Requirement(id=requirement_id, text=data["text"])
+        return make_requirement(id=requirement_id, **data)
 
     async def delete(self, requirement_id: int) -> bool:
         return True
@@ -89,17 +102,26 @@ async def test_refines_session_requirements_and_stores_result() -> None:
         session_id,
         "requirements",
         [
-            Requirement(id=1, text="REQ-001: First requirement."),
-            Requirement(id=2, text="REQ-002: Second requirement."),
+            make_requirement(id=1, ref="SW-FUNC-001", title="First requirement"),
+            make_requirement(id=2, ref="SW-FUNC-002", title="Second requirement"),
         ],
     )
 
     result = await refine_functional_requirements(_make_deps(session), session_id)
 
-    assert [(r.id, r.text) for r in result.requirements] == [(2, "REQ-002: Reworded.")]
+    # The refinement is now visible in the API response (structured fields).
+    assert [(r.id, r.ref, r.title) for r in result.requirements] == [
+        (2, "SW-FUNC-002", "Reworded requirement")
+    ]
 
     stored = session.get_value(session_id, "requirements", list[Requirement])
-    assert [(r.id, r.text) for r in stored] == [(2, "REQ-002: Reworded.")]
+    assert [(r.id, r.description, r.text) for r in stored] == [
+        (
+            2,
+            "The system shall do the reworded thing.",
+            "The system shall do the reworded thing.",
+        )
+    ]
 
 
 @pytest.mark.asyncio

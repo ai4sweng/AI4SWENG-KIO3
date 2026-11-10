@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from src.features.requirement.models import Requirement
 from src.features.requirement.tools import generate_requirements_acceptance_criteria
 from src.kiotool import ToolDependencies
+from tests.features.requirement.factories import make_requirement
 
 T = TypeVar("T")
 
@@ -80,7 +81,7 @@ class _FakeRepo:
         self.update_calls.append((requirement_id, data))
         if requirement_id in self._missing_ids:
             return None
-        return Requirement(
+        return make_requirement(
             id=requirement_id,
             text=f"REQ-{requirement_id:03d}",
             acceptance_criteria=data["acceptance_criteria"],
@@ -124,8 +125,8 @@ async def test_returns_one_result_per_requirement_with_criteria() -> None:
         session_id,
         "requirements",
         [
-            Requirement(id=1, text="REQ-001: First requirement."),
-            Requirement(id=2, text="REQ-002: Second requirement."),
+            make_requirement(id=1, text="REQ-001: First requirement."),
+            make_requirement(id=2, text="REQ-002: Second requirement."),
         ],
     )
 
@@ -142,7 +143,9 @@ async def test_stores_enriched_requirements_back_into_the_session() -> None:
     session = _FakeSession()
     session_id = session.init_session()
     session.store_value(
-        session_id, "requirements", [Requirement(id=5, text="REQ-005: Only one.")]
+        session_id,
+        "requirements",
+        [make_requirement(id=5, text="REQ-005: Only one.")],
     )
 
     await generate_requirements_acceptance_criteria(_make_deps(session), session_id)
@@ -158,7 +161,9 @@ async def test_forwards_source_text_as_task_context() -> None:
     session_id = session.init_session()
     session.store_value(session_id, "text", "Build an FPGA vector adder.")
     session.store_value(
-        session_id, "requirements", [Requirement(id=1, text="REQ-001: Add vectors.")]
+        session_id,
+        "requirements",
+        [make_requirement(id=1, description="The system shall add two vectors.")],
     )
     llm = _FakeLLM()
 
@@ -168,7 +173,7 @@ async def test_forwards_source_text_as_task_context() -> None:
 
     assert len(llm.prompts) == 1
     assert "Build an FPGA vector adder." in llm.prompts[0]
-    assert "REQ-001: Add vectors." in llm.prompts[0]
+    assert "The system shall add two vectors." in llm.prompts[0]
 
 
 @pytest.mark.asyncio
@@ -179,8 +184,8 @@ async def test_skips_requirements_that_vanish_before_the_update() -> None:
         session_id,
         "requirements",
         [
-            Requirement(id=1, text="REQ-001: Survives."),
-            Requirement(id=2, text="REQ-002: Vanishes."),
+            make_requirement(id=1, text="REQ-001: Survives."),
+            make_requirement(id=2, text="REQ-002: Vanishes."),
         ],
     )
     repo = _FakeRepo(missing_ids={2})

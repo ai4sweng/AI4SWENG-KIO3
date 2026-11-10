@@ -19,7 +19,7 @@ class GenerateAcceptanceCriteriaHandler:
     ) -> Requirement | None:
         prompt = prompts.render(
             prompts.ACCEPTANCE_CRITERIA_PROMPT,
-            requirement=requirement.text,
+            requirement=requirement,
             **(context or {}),
         )
 

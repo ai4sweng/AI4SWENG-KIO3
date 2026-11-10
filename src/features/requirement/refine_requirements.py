@@ -37,7 +37,15 @@ class RefineRequirementsHandler:
         for update in llm_response.updates:
             if update.id not in by_id or update.id in deleted_ids:
                 continue
-            updated = await self.requirement_repo.update(update.id, {"text": update.text})
+            # Pin the ref so the traceability code never moves, and keep `text`
+            # mirroring `description` while that legacy column exists. `extra`
+            # and `acceptance_criteria` are left untouched.
+            data = {
+                **update.requirement.model_dump(),
+                "ref": by_id[update.id].ref,
+                "text": update.requirement.description,
+            }
+            updated = await self.requirement_repo.update(update.id, data)
             if updated is not None:
                 by_id[update.id] = updated
 

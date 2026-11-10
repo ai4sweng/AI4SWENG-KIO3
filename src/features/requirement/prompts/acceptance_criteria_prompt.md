@@ -29,8 +29,12 @@ Return a structured list of acceptance criteria using the schema provided
 {% include "blocks/" ~ "acceptance_criteria_knowledge.md" ignore missing %}
 
 # Inputs
-- **Functional requirement**: {{ requirement }}
-- **Task**: {{ task }}
+
+## Functional requirement
+{% include "blocks/requirement_card.md" %}
+
+## Task
+{{ task }}
 
 # Examples
 

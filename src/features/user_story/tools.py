@@ -64,7 +64,7 @@ async def refine_user_stories(
 
 
 @kiotool(
-    name="generate_acceptance_criteria",
+    name="generate_user_story_acceptance_criteria",
     description="""Generate acceptance criteria for a set of existing user stories.
     Acceptance criteria are always tied to a specific user story, so the user stories
     must already exist before this tool is called. If no user stories have been generated

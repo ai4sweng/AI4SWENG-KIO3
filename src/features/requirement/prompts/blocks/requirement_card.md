@@ -1,0 +1,12 @@
+{#- Renders one structured functional requirement. Expects `requirement` in scope. -#}
+- **Ref**: {{ requirement.ref }}
+- **Title**: {{ requirement.title }}
+- **Description**: {{ requirement.description }}
+- **Goal**: {{ requirement.goal }}
+- **Stakeholders**: {{ requirement.stakeholders }}
+- **Preconditions**: {{ requirement.preconditions }}
+- **Postconditions**: {{ requirement.postconditions }}
+- **Expected behavior**: {{ requirement.expected_behavior }}
+- **Trigger**: {{ requirement.trigger }}
+- **Inputs**: {{ requirement.inputs }}
+- **Outputs**: {{ requirement.outputs }}

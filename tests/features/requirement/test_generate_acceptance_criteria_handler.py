@@ -18,6 +18,7 @@ from src.features.requirement.generate_acceptance_criteria import (
     GenerateAcceptanceCriteriaHandler,
 )
 from src.features.requirement.models import Requirement
+from tests.features.requirement.factories import make_requirement
 
 
 class SpyLLM:
@@ -51,9 +52,8 @@ class SpyRepo:
         self.update_calls.append((requirement_id, data))
         if requirement_id in self._none_update_ids:
             return None
-        return Requirement(
+        return make_requirement(
             id=requirement_id,
-            text=f"req-{requirement_id}",
             acceptance_criteria=data["acceptance_criteria"],
         )
 
@@ -69,7 +69,7 @@ async def test_calls_generate_structured_with_acceptance_criteria_schema() -> No
     llm = SpyLLM()
     handler = GenerateAcceptanceCriteriaHandler(llm, SpyRepo())
 
-    await handler.handle(Requirement(id=1, text="REQ-001: something."))
+    await handler.handle(make_requirement(id=1))
 
     assert len(llm.structured_calls) == 1
     _, schema = llm.structured_calls[0]
@@ -80,9 +80,14 @@ async def test_calls_generate_structured_with_acceptance_criteria_schema() -> No
 # A2
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
-async def test_rendered_prompt_contains_requirement_text() -> None:
-    requirement = Requirement(
-        id=1, text="REQ-001: The system shall perform vector addition."
+async def test_rendered_prompt_contains_structured_requirement_fields() -> None:
+    requirement = make_requirement(
+        id=1,
+        ref="SW-FUNC-001",
+        title="Perform vector addition",
+        description="The system shall perform vector addition.",
+        inputs="Two vectors of 32-bit integers.",
+        text="legacy text that must not reach the prompt",
     )
     llm = SpyLLM()
     handler = GenerateAcceptanceCriteriaHandler(llm, SpyRepo())
@@ -90,7 +95,11 @@ async def test_rendered_prompt_contains_requirement_text() -> None:
     await handler.handle(requirement)
 
     prompt, _ = llm.structured_calls[0]
-    assert requirement.text in prompt
+    assert "SW-FUNC-001" in prompt
+    assert "Perform vector addition" in prompt
+    assert "The system shall perform vector addition." in prompt
+    assert "Two vectors of 32-bit integers." in prompt
+    assert requirement.text not in prompt
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +111,7 @@ async def test_repository_update_called_with_criteria_dict() -> None:
     repo = SpyRepo()
     handler = GenerateAcceptanceCriteriaHandler(llm, repo)
 
-    await handler.handle(Requirement(id=7, text="REQ-007: first."))
+    await handler.handle(make_requirement(id=7))
 
     assert repo.update_calls == [(7, {"acceptance_criteria": ["c1", "c2"]})]
 
@@ -115,7 +124,7 @@ async def test_returns_updated_requirement_with_criteria() -> None:
     llm = SpyLLM(criteria=["a", "b"])
     handler = GenerateAcceptanceCriteriaHandler(llm, SpyRepo())
 
-    result = await handler.handle(Requirement(id=3, text="REQ-003: three."))
+    result = await handler.handle(make_requirement(id=3))
 
     assert result is not None
     assert result.id == 3
@@ -131,7 +140,7 @@ async def test_returns_none_when_update_returns_none() -> None:
     repo = SpyRepo(none_update_ids={2})
     handler = GenerateAcceptanceCriteriaHandler(llm, repo)
 
-    result = await handler.handle(Requirement(id=2, text="REQ-002: two."))
+    result = await handler.handle(make_requirement(id=2))
 
     assert result is None
     assert repo.update_calls == [(2, {"acceptance_criteria": ["default-criterion"]})]
@@ -146,7 +155,7 @@ async def test_passes_extra_context_to_prompt_render() -> None:
     handler = GenerateAcceptanceCriteriaHandler(llm, SpyRepo())
 
     await handler.handle(
-        Requirement(id=1, text="REQ-001: something."),
+        make_requirement(id=1),
         context={"task": "FPGA design"},
     )
 

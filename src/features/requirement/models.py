@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import String, Text
+from sqlalchemy import ARRAY, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,4 +49,5 @@ class Requirement(Base):
             "outputs": self.outputs,
             "extra": self.extra or {},
             "text": self.text,
+            "acceptance_criteria": self.acceptance_criteria,
         }
