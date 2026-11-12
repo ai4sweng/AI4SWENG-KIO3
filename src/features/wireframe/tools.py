@@ -37,17 +37,17 @@ async def generate_wireframes(
     )
 
     llm = deps.llm_factory.get("openai", "gpt-6-luna")
-    handler = GenerateWireframesHandler(llm)
-    result = await handler.handle(
+    handler = GenerateWireframesHandler(llm, deps.wireframe_repo)
+    wireframe = await handler.handle(
         [RequirementIn.model_validate(requirement) for requirement in requirements],
         [
             _to_user_story_in(user_story, position)
             for position, user_story in enumerate(user_stories, start=1)
         ],
     )
-    deps.session.store_value(session_id, "wireframes", result)
+    deps.session.store_value(session_id, "wireframes", wireframe)
 
-    return GenerateWireframesOut(run_id=result.run_id, errors_total=result.errors_total)
+    return GenerateWireframesOut.from_wireframe(wireframe)
 
 
 def _to_user_story_in(user_story: UserStory, position: int) -> UserStoryIn:

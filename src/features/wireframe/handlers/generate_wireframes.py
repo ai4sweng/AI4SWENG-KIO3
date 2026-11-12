@@ -3,7 +3,6 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
-from typing import Any
 from uuid import uuid4
 
 import openai
@@ -15,9 +14,9 @@ from src.core.exceptions.base import (
     ServiceUnavailableException,
     ValidationException,
 )
-from src.features.wireframe.domain_models.generation import WireframeGenerationResult
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
+from src.features.wireframe.models import Wireframe
 from src.features.wireframe.schemas import RequirementIn, UserStoryIn
 from src.features.wireframe.services.functional_refinement import (
     refine_functionally_until_improved,
@@ -39,23 +38,24 @@ from src.features.wireframe.services.setup import (
 )
 from src.features.wireframe.services.skeleton import generate_skeleton
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
-from src.services.interfaces import ILLM
+from src.services.interfaces import ILLM, IWireframeRepository
 
 FEATURE_ROOT = Path(__file__).resolve().parents[1]
 UIKB_DIR = FEATURE_ROOT / "data" / "uikb"
 
 
 class GenerateWireframesHandler:
-    def __init__(self, llm: ILLM) -> None:
+    def __init__(self, llm: ILLM, wireframe_repo: IWireframeRepository) -> None:
         """Initialize generation with the LLM used by every pipeline stage."""
         self.llm = llm
+        self.wireframe_repo = wireframe_repo
 
     async def handle(
         self,
         requirements: Sequence[RequirementIn],
         user_stories: Sequence[UserStoryIn],
-    ) -> WireframeGenerationResult:
-        """Generate, validate, refine, and judge one wireframe skeleton.
+    ) -> Wireframe:
+        """Generate, validate, refine, judge, and save one wireframe skeleton.
 
         Only the first of the two stages exists so far: the skeleton (screens,
         navigation flows and trace links). The screen detail stage will take the
@@ -205,18 +205,23 @@ class GenerateWireframesHandler:
         # Stage 2: Screen detail (not implemented yet)
         # =========================
 
-        result = WireframeGenerationResult(
-            run_id=run_id,
-            skeleton=skeleton,
-            validation_issues=issues,
-            judgement=judgement,
+        # -------------------------
+        # Persistence: the accepted skeleton with what it was generated from
+        # -------------------------
+        wireframe = await self.wireframe_repo.save(
+            Wireframe(
+                run_id=run_id,
+                input_requirements=serialize_requirements(formal_requirements),
+                input_user_stories=serialize_user_stories(formal_user_stories),
+                skeleton=skeleton.model_dump(mode="json"),
+                validation_issues=[asdict(issue) for issue in issues],
+                judgement=(
+                    judgement.model_dump(mode="json") if judgement is not None else None
+                ),
+            )
         )
 
-        _save_development_output(
-            result,
-            requirements=serialize_requirements(formal_requirements),
-            user_stories=serialize_user_stories(formal_user_stories),
-        )
+        _save_development_output(wireframe, skeleton)
 
         logger.info(
             "Run {} done in {:.0f} s: {} screens, {} flows, {} trace links, "
@@ -226,11 +231,11 @@ class GenerateWireframesHandler:
             len(skeleton.screens),
             len(skeleton.flows),
             len(skeleton.trace_links),
-            result.errors_total,
+            _count(issues, "error"),
             _count(issues, "warning"),
             "available" if judgement is not None else "unavailable",
         )
-        return result
+        return wireframe
 
 
 def _seconds_since(started: float) -> float:
@@ -252,34 +257,31 @@ DEVELOPMENT_OUTPUT_DIR = Path("var") / "wireframes"
 
 
 def _save_development_output(
-    result: WireframeGenerationResult,
-    *,
-    requirements: list[dict[str, Any]],
-    user_stories: list[dict[str, Any]],
+    wireframe: Wireframe,
+    skeleton: WireframeSkeletonSpec,
 ) -> None:
     """Write one run to disk for offline inspection. Must never affect the run."""
     try:
-        target = DEVELOPMENT_OUTPUT_DIR / result.run_id
+        target = DEVELOPMENT_OUTPUT_DIR / wireframe.run_id
         target.mkdir(parents=True, exist_ok=True)
 
         _write_json(
             target / "input.json",
-            {"requirements": requirements, "user_stories": user_stories},
+            {
+                "requirements": wireframe.input_requirements,
+                "user_stories": wireframe.input_user_stories,
+            },
         )
-        _write_json(target / "skeleton.json", result.skeleton.model_dump(mode="json"))
+        _write_json(target / "skeleton.json", wireframe.skeleton)
         _write_json(
             target / "result.json",
             {
-                "run_id": result.run_id,
-                "issues": [asdict(issue) for issue in result.validation_issues],
-                "judgement": (
-                    result.judgement.model_dump(mode="json")
-                    if result.judgement is not None
-                    else None
-                ),
+                "run_id": wireframe.run_id,
+                "issues": wireframe.validation_issues,
+                "judgement": wireframe.judgement,
             },
         )
-        (target / "flow.png").write_bytes(_render_flow_png(result.skeleton))
+        (target / "flow.png").write_bytes(_render_flow_png(skeleton))
     except Exception as exc:
         logger.warning("Development output could not be written: {}", exc)
 

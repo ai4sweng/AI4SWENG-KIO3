@@ -27,6 +27,7 @@ from src.features.wireframe.services.integrity_validation import (
     validate_skeleton_integrity,
 )
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
+from tests.features.wireframe.factories import InMemoryWireframeRepository
 
 
 def make_screen(identifier: str, route: str) -> UIScreenBase:
@@ -106,7 +107,10 @@ def validate(
 
 
 def issue_codes(issues):
-    return {issue.code for issue in issues}
+    # The handler returns the saved run, whose issues are plain dictionaries.
+    return {
+        issue["code"] if isinstance(issue, dict) else issue.code for issue in issues
+    }
 
 
 def stub_initial_generation(monkeypatch, skeleton: WireframeSkeletonSpec):
@@ -134,7 +138,10 @@ def handler_inputs():
 
 
 def result_parts(result):
-    return result.skeleton, result.validation_issues
+    return (
+        WireframeSkeletonSpec.model_validate(result.skeleton),
+        result.validation_issues,
+    )
 
 
 def make_judgement() -> WireframeJudgement:
@@ -391,7 +398,9 @@ def test_handler_returns_skeleton_and_validation_issues(monkeypatch):
     )
 
     result = asyncio.run(
-        GenerateWireframesHandler(llm=object()).handle(**handler_inputs())
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
     )
     accepted, issues = result_parts(result)
 
@@ -420,10 +429,12 @@ def test_handler_judges_a_skeleton_without_structural_errors(monkeypatch):
     monkeypatch.setattr(generate_wireframes, "judge_skeleton", judge_test_skeleton)
 
     result = asyncio.run(
-        GenerateWireframesHandler(llm=object()).handle(**handler_inputs())
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
     )
 
-    assert result.judgement == expected_judgement
+    assert result.judgement == expected_judgement.model_dump(mode="json")
 
 
 def test_handler_skips_judgement_when_structural_errors_remain(monkeypatch):
@@ -446,7 +457,9 @@ def test_handler_skips_judgement_when_structural_errors_remain(monkeypatch):
     monkeypatch.setattr(generate_wireframes, "judge_skeleton", judge_test_skeleton)
 
     result = asyncio.run(
-        GenerateWireframesHandler(llm=object()).handle(**handler_inputs())
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
     )
 
     assert result.judgement is None
@@ -482,7 +495,9 @@ def test_handler_accepts_two_improving_refinement_rounds(monkeypatch):
     monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
 
     result = asyncio.run(
-        GenerateWireframesHandler(llm=object()).handle(**handler_inputs())
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
     )
     accepted, issues = result_parts(result)
 
@@ -511,7 +526,9 @@ def test_handler_retains_candidate_when_refinement_does_not_improve(monkeypatch)
     monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
 
     result = asyncio.run(
-        GenerateWireframesHandler(llm=object()).handle(**handler_inputs())
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
     )
     accepted, issues = result_parts(result)
 
@@ -539,7 +556,9 @@ def test_handler_retains_candidate_when_refinement_fails(monkeypatch):
     monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
 
     result = asyncio.run(
-        GenerateWireframesHandler(llm=object()).handle(**handler_inputs())
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
     )
     accepted, issues = result_parts(result)
 
@@ -571,7 +590,9 @@ def test_handler_retries_after_a_non_improving_refinement(monkeypatch):
     monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
 
     result = asyncio.run(
-        GenerateWireframesHandler(llm=object()).handle(**handler_inputs())
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
     )
     accepted, issues = result_parts(result)
 

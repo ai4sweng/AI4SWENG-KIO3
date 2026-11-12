@@ -16,6 +16,7 @@ from src.features.wireframe.domain_models.wireframe import (
     UIScreenBase,
     WireframeTraceLink,
 )
+from src.features.wireframe.models import Wireframe
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 REQUIREMENT_REF = "SW-FUNC-001"
@@ -171,3 +172,18 @@ class RecordingLLMFactory:
     def get(self, provider: str, model: str) -> FakeWireframeLLM:
         self.requested.append((provider, model))
         return self.llm
+
+
+class InMemoryWireframeRepository:
+    """Keeps the saved runs in a list, in place of the database."""
+
+    def __init__(self) -> None:
+        self.saved: list[Wireframe] = []
+
+    async def save(self, wireframe: Wireframe) -> Wireframe:
+        wireframe.id = len(self.saved) + 1
+        self.saved.append(wireframe)
+        return wireframe
+
+    async def get_by_run_id(self, run_id: str) -> Wireframe | None:
+        return next((w for w in self.saved if w.run_id == run_id), None)

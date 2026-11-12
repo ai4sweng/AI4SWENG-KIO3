@@ -14,10 +14,15 @@ from src.core.exceptions.base import (
 from src.features.wireframe.handlers.generate_wireframes import (
     GenerateWireframesHandler,
 )
-from src.features.wireframe.schemas import RequirementIn, UserStoryIn
+from src.features.wireframe.schemas import (
+    GenerateWireframesOut,
+    RequirementIn,
+    UserStoryIn,
+)
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 from tests.features.wireframe.factories import (
     FakeWireframeLLM,
+    InMemoryWireframeRepository,
     make_judgement,
     make_requirement_payload,
     make_skeleton,
@@ -36,21 +41,41 @@ def inputs() -> tuple[list[RequirementIn], list[UserStoryIn]]:
 async def test_a_clean_skeleton_is_generated_and_judged_once() -> None:
     llm = FakeWireframeLLM()
 
-    result = await GenerateWireframesHandler(llm).handle(*inputs())
+    result = await GenerateWireframesHandler(llm, InMemoryWireframeRepository()).handle(
+        *inputs()
+    )
 
-    assert result.skeleton == make_skeleton()
+    assert result.skeleton == make_skeleton().model_dump(mode="json")
     assert result.validation_issues == []
-    assert result.errors_total == 0
-    assert result.judgement == make_judgement()
+    assert GenerateWireframesOut.from_wireframe(result).errors_total == 0
+    assert result.judgement == make_judgement().model_dump(mode="json")
     # Nothing to repair: one skeleton and one judgement, no refinement round.
     assert llm.requested == ["WireframeSkeletonSpec", "WireframeJudgement"]
+
+
+@pytest.mark.asyncio
+async def test_each_run_is_saved_with_the_input_it_was_generated_from() -> None:
+    repo = InMemoryWireframeRepository()
+
+    result = await GenerateWireframesHandler(FakeWireframeLLM(), repo).handle(*inputs())
+
+    assert repo.saved == [result]
+    assert await repo.get_by_run_id(result.run_id) is result
+    assert [r["ref"] for r in result.input_requirements] == [
+        make_requirement_payload()["ref"]
+    ]
+    assert [s["text"] for s in result.input_user_stories] == [
+        make_user_story_payload()["text"]
+    ]
 
 
 @pytest.mark.asyncio
 async def test_each_run_writes_its_development_output(
     development_output_dir: Path,
 ) -> None:
-    result = await GenerateWireframesHandler(FakeWireframeLLM()).handle(*inputs())
+    result = await GenerateWireframesHandler(
+        FakeWireframeLLM(), InMemoryWireframeRepository()
+    ).handle(*inputs())
 
     run_dir = development_output_dir / result.run_id
     assert {path.name for path in run_dir.iterdir()} == {
@@ -69,9 +94,9 @@ async def test_an_input_the_domain_rejects_is_a_validation_error() -> None:
     requirements[0].title = "   "
 
     with pytest.raises(ValidationException):
-        await GenerateWireframesHandler(FakeWireframeLLM()).handle(
-            requirements, user_stories
-        )
+        await GenerateWireframesHandler(
+            FakeWireframeLLM(), InMemoryWireframeRepository()
+        ).handle(requirements, user_stories)
 
 
 class FailingSkeletonLLM(FakeWireframeLLM):
@@ -94,7 +119,9 @@ async def test_a_provider_failure_during_generation_is_service_unavailable() -> 
     )
 
     with pytest.raises(ServiceUnavailableException) as exc_info:
-        await GenerateWireframesHandler(FailingSkeletonLLM(error)).handle(*inputs())
+        await GenerateWireframesHandler(
+            FailingSkeletonLLM(error), InMemoryWireframeRepository()
+        ).handle(*inputs())
 
     assert exc_info.value.code == 503
     assert exc_info.value.details["provider_error"] == "APIConnectionError"
@@ -108,9 +135,9 @@ async def test_an_answer_outside_the_schema_is_an_internal_error() -> None:
         invalid_answer = error
 
     with pytest.raises(KioException) as exc_info:
-        await GenerateWireframesHandler(FailingSkeletonLLM(invalid_answer)).handle(
-            *inputs()
-        )
+        await GenerateWireframesHandler(
+            FailingSkeletonLLM(invalid_answer), InMemoryWireframeRepository()
+        ).handle(*inputs())
 
     assert exc_info.value.code == 500
     assert not isinstance(exc_info.value, ServiceUnavailableException)

@@ -1,3 +1,5 @@
+"""Database tables (SQLAlchemy ORM) for wireframe generation."""
+
 from typing import Any
 
 from sqlalchemy import String, UniqueConstraint

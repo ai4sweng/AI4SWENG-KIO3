@@ -16,6 +16,7 @@ from src.services.interfaces import (
     IRequirementRepository,
     ISession,
     IUserStoryRepository,
+    IWireframeRepository,
 )
 
 P = ParamSpec("P")
@@ -31,6 +32,7 @@ class ToolDependencies:
     user_story_repo: IUserStoryRepository
     requirement_repo: IRequirementRepository
     nf_requirement_repo: INFRequirementRepository
+    wireframe_repo: IWireframeRepository
 
 
 class Tool(BaseModel):

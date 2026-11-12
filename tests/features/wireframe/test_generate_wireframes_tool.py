@@ -5,15 +5,16 @@ from src.features.requirement.models import Requirement
 from src.features.user_story.models import UserStory
 from src.features.user_story.schemas import UserStoryIn as AgentUserStoryIn
 from src.features.wireframe import tools
-from src.features.wireframe.domain_models.generation import WireframeGenerationResult
 from src.features.wireframe.handlers.generate_wireframes import (
     GenerateWireframesHandler,
 )
+from src.features.wireframe.models import Wireframe
 from src.features.wireframe.schemas import GenerateWireframesOut, UserStoryIn
 from src.kiotool import ToolDependencies
 from src.services.session.in_memory_session import InMemorySession
 from tests.features.wireframe.factories import (
     FakeWireframeLLM,
+    InMemoryWireframeRepository,
     RecordingLLMFactory,
     make_requirement_payload,
     make_user_story_payload,
@@ -23,8 +24,15 @@ from tests.features.wireframe.factories import (
 def make_deps(
     session: InMemorySession, factory: RecordingLLMFactory
 ) -> ToolDependencies:
-    # The tool only uses the session and the LLM factory.
-    return ToolDependencies(session, factory, None, None, None)  # type: ignore[arg-type]
+    # The tool only uses the session, the LLM factory and the wireframe repository.
+    return ToolDependencies(
+        session,
+        factory,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        InMemoryWireframeRepository(),
+    )
 
 
 def session_with(**values: object) -> tuple[InMemorySession, str]:
@@ -45,7 +53,7 @@ async def test_tool_generates_from_session_requirements_and_user_stories() -> No
     result = await tools.generate_wireframes(make_deps(session, factory), session_id)
 
     assert result == GenerateWireframesOut(run_id=result.run_id, errors_total=0)
-    stored = session.get_value(session_id, "wireframes", WireframeGenerationResult)
+    stored = session.get_value(session_id, "wireframes", Wireframe)
     assert stored.run_id == result.run_id
     assert factory.requested == [("openai", "gpt-6-luna")]
 

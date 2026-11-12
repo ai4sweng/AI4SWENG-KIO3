@@ -91,6 +91,7 @@ def _make_deps(session: _FakeSession) -> ToolDependencies:
         user_story_repo=None,  # type: ignore[arg-type]
         requirement_repo=_MockRequirementRepository(),
         nf_requirement_repo=None,  # type: ignore[arg-type]
+        wireframe_repo=None,  # type: ignore[arg-type]
     )
 
 

@@ -1,8 +1,11 @@
+"""API request and response schemas for wireframe generation."""
+
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.core.schemas import LLMParameters
+from src.features.wireframe.models import Wireframe
 
 
 class RequirementIn(BaseModel):
@@ -57,3 +60,12 @@ class GenerateWireframesIn(BaseModel):
 class GenerateWireframesOut(BaseModel):
     run_id: str
     errors_total: int
+
+    @classmethod
+    def from_wireframe(cls, wireframe: Wireframe):
+        return cls(
+            run_id=wireframe.run_id,
+            errors_total=sum(
+                issue["severity"] == "error" for issue in wireframe.validation_issues
+            ),
+        )

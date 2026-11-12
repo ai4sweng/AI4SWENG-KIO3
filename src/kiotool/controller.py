@@ -6,6 +6,7 @@ from src.core.dependencies import (
     RequirementRepositoryDep,
     SessionDep,
     UserStoryRepositoryDep,
+    WireframeRepositoryDep,
 )
 from src.core.exceptions.base import ErrorType, KioException, NotFoundException
 from src.core.schemas import KioRequest, KioResponse
@@ -26,12 +27,14 @@ class AgentController:
         user_story_repo: UserStoryRepositoryDep,
         requirement_repo: RequirementRepositoryDep,
         nf_requirement_repo: NFRequirementRepositoryDep,
+        wireframe_repo: WireframeRepositoryDep,
     ) -> None:
         self.session = session
         self.llm_factory = llm_factory
         self.user_story_repo = user_story_repo
         self.requirement_repo = requirement_repo
         self.nf_requirement_repo = nf_requirement_repo
+        self.wireframe_repo = wireframe_repo
 
     async def post_execute(
         self,
@@ -44,6 +47,7 @@ class AgentController:
             self.user_story_repo,
             self.requirement_repo,
             self.nf_requirement_repo,
+            self.wireframe_repo,
         )
         session_id = self._resolve_session_id(request)
         self._unpack_into_session(request, session_id)
