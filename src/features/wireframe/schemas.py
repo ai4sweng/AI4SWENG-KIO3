@@ -5,7 +5,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.core.schemas import LLMParameters
+from src.features.wireframe.domain_models.judgement import WireframeJudgement
 from src.features.wireframe.models import Wireframe
+from src.features.wireframe.structured_output import WireframeSkeletonSpec
+
+
+# -------------------------
+# Request: what the generation endpoint receives
+# -------------------------
 
 
 class RequirementIn(BaseModel):
@@ -57,6 +64,11 @@ class GenerateWireframesIn(BaseModel):
     llm: LLMParameters
 
 
+# -------------------------
+# Responses: built from the stored run
+# -------------------------
+
+
 class GenerateWireframesOut(BaseModel):
     run_id: str
     errors_total: int
@@ -65,7 +77,41 @@ class GenerateWireframesOut(BaseModel):
     def from_wireframe(cls, wireframe: Wireframe):
         return cls(
             run_id=wireframe.run_id,
-            errors_total=sum(
-                issue["severity"] == "error" for issue in wireframe.validation_issues
-            ),
+            errors_total=_count_errors(wireframe),
         )
+
+
+class ValidationIssueOut(BaseModel):
+    code: str
+    message: str
+    severity: str
+    entity_type: str = ""
+    entity_id: str = ""
+
+
+class WireframeOut(BaseModel):
+    run_id: str
+    errors_total: int
+    skeleton: WireframeSkeletonSpec
+    validation_issues: list[ValidationIssueOut]
+    # None when structural errors remained, so the skeleton was not judged.
+    judgement: WireframeJudgement | None
+
+    @classmethod
+    def from_wireframe(cls, wireframe: Wireframe):
+        return cls(
+            run_id=wireframe.run_id,
+            errors_total=_count_errors(wireframe),
+            skeleton=wireframe.skeleton,
+            validation_issues=wireframe.validation_issues,
+            judgement=wireframe.judgement,
+        )
+
+
+# -------------------------
+# Helpers
+# -------------------------
+
+
+def _count_errors(wireframe: Wireframe) -> int:
+    return sum(issue["severity"] == "error" for issue in wireframe.validation_issues)
