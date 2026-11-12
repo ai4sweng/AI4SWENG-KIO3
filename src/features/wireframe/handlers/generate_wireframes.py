@@ -2,6 +2,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 from uuid import uuid4
 
@@ -16,9 +17,11 @@ from src.core.exceptions.base import (
 )
 from src.features.wireframe.domain_models.generation import WireframeGenerationResult
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
+from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe.schemas import RequirementIn, UserStoryIn
 from src.features.wireframe.services.functional_refinement import (
     refine_functionally_until_improved,
+    select_required_findings,
 )
 from src.features.wireframe.services.integrity_refinement import (
     validate_and_refine_skeleton_integrity,
@@ -58,8 +61,14 @@ class GenerateWireframesHandler:
         navigation flows and trace links). The screen detail stage will take the
         accepted skeleton from here.
         """
-        logger.trace("Starting wireframe generation")
         run_id = str(uuid4())
+        run_started = perf_counter()
+        logger.info(
+            "Run {} started: {} requirements, {} user stories",
+            run_id,
+            len(requirements),
+            len(user_stories),
+        )
 
         # -------------------------
         # Preparation: validate the input against the domain models and retrieve
@@ -86,6 +95,8 @@ class GenerateWireframesHandler:
         # -------------------------
         # The only LLM call whose failure ends the run: every later step keeps the
         # best result so far when its own call fails.
+        logger.info("Run {} - 1.a generation started", run_id)
+        step_started = perf_counter()
         try:
             skeleton = await generate_skeleton(
                 self.llm,
@@ -108,22 +119,44 @@ class GenerateWireframesHandler:
                 ),
                 details={"errors": exc.errors(include_url=False)},
             ) from exc
+        logger.info(
+            "Run {} - 1.a generation done in {:.0f} s: {} screens, {} flows, "
+            "{} trace links",
+            run_id,
+            _seconds_since(step_started),
+            len(skeleton.screens),
+            len(skeleton.flows),
+            len(skeleton.trace_links),
+        )
 
         # -------------------------
         # 1.b Integrity validation and bounded structural repair
         # -------------------------
+        logger.info("Run {} - 1.b integrity validation and repair started", run_id)
+        step_started = perf_counter()
         skeleton, issues = await validate_and_refine_skeleton_integrity(
             self.llm,
             skeleton,
             formal_requirements,
             formal_user_stories,
         )
+        logger.info(
+            "Run {} - 1.b integrity done in {:.0f} s: {} errors, {} warnings",
+            run_id,
+            _seconds_since(step_started),
+            _count(issues, "error"),
+            _count(issues, "warning"),
+        )
 
         # -------------------------
         # 1.c Judgement and functional refinement of the necessary findings
         # -------------------------
         judgement: WireframeJudgement | None = None
-        if not any(issue.severity == "error" for issue in issues):
+        if _count(issues, "error"):
+            logger.info("Run {} - 1.c skipped: structural errors remain", run_id)
+        else:
+            logger.info("Run {} - 1.c judgement started", run_id)
+            step_started = perf_counter()
             try:
                 judgement = await judge_skeleton(
                     self.llm,
@@ -133,10 +166,21 @@ class GenerateWireframesHandler:
                 )
             except Exception as exc:
                 logger.warning("Wireframe judgement failed: {}", exc)
+            else:
+                logger.info(
+                    "Run {} - 1.c judgement done in {:.0f} s: {} findings, "
+                    "{} necessary",
+                    run_id,
+                    _seconds_since(step_started),
+                    len(judgement.findings),
+                    len(select_required_findings(judgement)),
+                )
 
         # Refinement acts on the judgement, so it runs only when one exists, and its
         # own failure is reported as itself rather than discarding that judgement.
-        if judgement is not None:
+        if judgement is not None and select_required_findings(judgement):
+            logger.info("Run {} - 1.c functional refinement started", run_id)
+            step_started = perf_counter()
             try:
                 skeleton, issues, judgement = await refine_functionally_until_improved(
                     self.llm,
@@ -148,6 +192,14 @@ class GenerateWireframesHandler:
                 )
             except Exception as exc:
                 logger.warning("Wireframe functional refinement failed: {}", exc)
+            else:
+                logger.info(
+                    "Run {} - 1.c functional refinement done in {:.0f} s: "
+                    "{} necessary findings left",
+                    run_id,
+                    _seconds_since(step_started),
+                    len(select_required_findings(judgement)),
+                )
 
         # =========================
         # Stage 2: Screen detail (not implemented yet)
@@ -167,17 +219,28 @@ class GenerateWireframesHandler:
         )
 
         logger.info(
-            "Run {} final skeleton: {} screens, {} flows, {} trace links, {} errors, "
-            "{} warnings, judgement={}",
+            "Run {} done in {:.0f} s: {} screens, {} flows, {} trace links, "
+            "{} errors, {} warnings, judgement={}",
             run_id,
+            _seconds_since(run_started),
             len(skeleton.screens),
             len(skeleton.flows),
             len(skeleton.trace_links),
             result.errors_total,
-            sum(issue.severity == "warning" for issue in issues),
+            _count(issues, "warning"),
             "available" if judgement is not None else "unavailable",
         )
         return result
+
+
+def _seconds_since(started: float) -> float:
+    """Seconds elapsed since a perf_counter reading."""
+    return perf_counter() - started
+
+
+def _count(issues: Sequence[WireframeValidationIssue], severity: str) -> int:
+    """Number of validation issues of one severity."""
+    return sum(issue.severity == severity for issue in issues)
 
 
 # TEMPORARY. Development and validation aid, not the delivery mechanism: the final
