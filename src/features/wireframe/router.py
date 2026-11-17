@@ -7,6 +7,8 @@ from src.features.wireframe.controller import WireframeController
 from src.features.wireframe.schemas import (
     GenerateWireframesIn,
     GenerateWireframesOut,
+    RefineWireframesIn,
+    RefineWireframesOut,
     WireframeOut,
 )
 
@@ -36,3 +38,16 @@ async def get_wireframe(
     wireframe_controller: WireframeControllerDep,
 ) -> KioResponse[WireframeOut]:
     return await wireframe_controller.get_wireframe(run_id)
+
+
+@router.post(
+    "/{run_id}/refinements",
+    response_model=KioResponse[RefineWireframesOut],
+    status_code=status.HTTP_201_CREATED,
+)
+async def post_refine_wireframes(
+    run_id: str,
+    request: KioRequest[RefineWireframesIn],
+    wireframe_controller: WireframeControllerDep,
+) -> KioResponse[RefineWireframesOut]:
+    return await wireframe_controller.post_refine_wireframes(run_id, request)

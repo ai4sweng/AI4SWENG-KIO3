@@ -4,6 +4,10 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from src.features.wireframe.domain_models.feedback import (
+    FeedbackRequest,
+    FeedbackRequestStatus,
+)
 from src.features.wireframe.domain_models.judgement import (
     AssessmentStatus,
     RequirementAssessment,
@@ -17,7 +21,10 @@ from src.features.wireframe.domain_models.wireframe import (
     WireframeTraceLink,
 )
 from src.features.wireframe.models import Wireframe
-from src.features.wireframe.structured_output import WireframeSkeletonSpec
+from src.features.wireframe.structured_output import (
+    WireframeFeedbackRefinement,
+    WireframeSkeletonSpec,
+)
 
 REQUIREMENT_REF = "SW-FUNC-001"
 USER_STORY_ID = 1
@@ -143,9 +150,12 @@ class FakeWireframeLLM:
         self,
         skeleton: WireframeSkeletonSpec | None = None,
         judgement: WireframeJudgement | None = None,
+        refinement: WireframeFeedbackRefinement | None = None,
     ) -> None:
         self.skeleton = skeleton or make_skeleton()
         self.judgement = judgement or make_judgement()
+        self.refinement = refinement
+        self.prompts: list[str] = []
         self.requested: list[str] = []
 
     async def generate(self, prompt: str) -> str:
@@ -155,10 +165,13 @@ class FakeWireframeLLM:
         self, prompt: str, response_format: type[T]
     ) -> T:
         self.requested.append(response_format.__name__)
+        self.prompts.append(prompt)
         if response_format is WireframeSkeletonSpec:
             return self.skeleton  # type: ignore[return-value]
         if response_format is WireframeJudgement:
             return self.judgement  # type: ignore[return-value]
+        if response_format is WireframeFeedbackRefinement and self.refinement:
+            return self.refinement  # type: ignore[return-value]
         raise AssertionError(f"Unexpected response format {response_format.__name__}")
 
 
@@ -187,3 +200,16 @@ class InMemoryWireframeRepository:
 
     async def get_by_run_id(self, run_id: str) -> Wireframe | None:
         return next((w for w in self.saved if w.run_id == run_id), None)
+
+
+def make_feedback_request(
+    request_id: str,
+    text: str,
+    status: FeedbackRequestStatus = FeedbackRequestStatus.applied,
+) -> FeedbackRequest:
+    return FeedbackRequest(
+        id=request_id,
+        text=text,
+        status=status,
+        explanation="SCR-001 was changed for it.",
+    )

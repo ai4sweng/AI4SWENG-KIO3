@@ -29,6 +29,10 @@ def upgrade() -> None:
     sa.Column('skeleton', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('validation_issues', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('judgement', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+    sa.Column('parent_run_id', sa.String(length=36), nullable=True),
+    sa.Column('feedback', sa.Text(), nullable=True),
+    sa.Column('feedback_requests', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.ForeignKeyConstraint(['parent_run_id'], ['wireframe.run_id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('run_id', name='uq_wireframe_run_id')
     )

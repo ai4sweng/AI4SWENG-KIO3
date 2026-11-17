@@ -5,13 +5,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.core.schemas import LLMParameters
+from src.features.wireframe.domain_models.feedback import FeedbackRequest
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
 from src.features.wireframe.models import Wireframe
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 
 # -------------------------
-# Request: what the generation endpoint receives
+# POST /wireframes/ - request
 # -------------------------
 
 
@@ -65,7 +66,7 @@ class GenerateWireframesIn(BaseModel):
 
 
 # -------------------------
-# Responses: built from the stored run
+# POST /wireframes/ - response
 # -------------------------
 
 
@@ -81,6 +82,11 @@ class GenerateWireframesOut(BaseModel):
         )
 
 
+# -------------------------
+# GET /wireframes/{run_id} - response
+# -------------------------
+
+
 class ValidationIssueOut(BaseModel):
     code: str
     message: str
@@ -94,8 +100,12 @@ class WireframeOut(BaseModel):
     errors_total: int
     skeleton: WireframeSkeletonSpec
     validation_issues: list[ValidationIssueOut]
-    # None when structural errors remained, so the skeleton was not judged.
+    # None when structural errors remained, or when the run is a refinement.
     judgement: WireframeJudgement | None
+    # Refinement history. Empty on a run generated from scratch.
+    parent_run_id: str | None
+    feedback: str | None
+    feedback_requests: list[FeedbackRequest]
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
@@ -105,6 +115,42 @@ class WireframeOut(BaseModel):
             skeleton=wireframe.skeleton,
             validation_issues=wireframe.validation_issues,
             judgement=wireframe.judgement,
+            parent_run_id=wireframe.parent_run_id,
+            feedback=wireframe.feedback,
+            feedback_requests=wireframe.feedback_requests or [],
+        )
+
+
+# -------------------------
+# POST /wireframes/{run_id}/refinements - request
+# -------------------------
+
+
+class RefineWireframesIn(BaseModel):
+    feedback: str = Field(min_length=1)
+    llm: LLMParameters
+
+
+# -------------------------
+# POST /wireframes/{run_id}/refinements - response
+# -------------------------
+
+
+class RefineWireframesOut(BaseModel):
+    run_id: str
+    parent_run_id: str
+    errors_total: int
+    # Every request the new skeleton reflects: the inherited ones first, then
+    # the ones extracted from this feedback.
+    feedback_requests: list[FeedbackRequest]
+
+    @classmethod
+    def from_wireframe(cls, wireframe: Wireframe):
+        return cls(
+            run_id=wireframe.run_id,
+            parent_run_id=wireframe.parent_run_id,
+            errors_total=_count_errors(wireframe),
+            feedback_requests=wireframe.feedback_requests,
         )
 
 

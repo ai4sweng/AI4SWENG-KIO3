@@ -5,11 +5,17 @@ from typing import Annotated
 from pydantic import Field
 
 from src.features.wireframe.domain_models.common import VERSION_PATTERN, StrictModel
+from src.features.wireframe.domain_models.feedback import FeedbackRequest
 from src.features.wireframe.domain_models.wireframe import (
     UIScreenBase,
     NavigationFlowBase,
     WireframeTraceLink,
 )
+
+
+# -------------------------
+# Generation and automatic refinement
+# -------------------------
 
 
 class WireframeSkeletonSpec(StrictModel):
@@ -44,4 +50,25 @@ class WireframeSkeletonSpec(StrictModel):
     trace_links: list[WireframeTraceLink] = Field(
         default_factory=list,
         description="Links from requirements/user stories to screens that address them.",
+    )
+
+
+# -------------------------
+# Refinement by user feedback
+# -------------------------
+
+
+class WireframeFeedbackRefinement(StrictModel):
+    """
+    LLM-facing contract for refining a skeleton from user feedback.
+    """
+
+    # Declared before the skeleton so the model settles what is being asked
+    # before it writes the skeleton that applies it.
+    requests: list[FeedbackRequest] = Field(
+        default_factory=list,
+        description="Requests extracted from the feedback; empty when it asks for no change.",
+    )
+    skeleton: WireframeSkeletonSpec = Field(
+        description="Complete skeleton after applying the requests."
     )

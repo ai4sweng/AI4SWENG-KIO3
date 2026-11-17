@@ -1,4 +1,3 @@
-import json
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -17,6 +16,9 @@ from src.core.exceptions.base import (
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe.models import Wireframe
+from src.features.wireframe.services.development_output import (
+    save_development_output,
+)
 from src.features.wireframe.schemas import RequirementIn, UserStoryIn
 from src.features.wireframe.services.functional_refinement import (
     refine_functionally_until_improved,
@@ -26,8 +28,6 @@ from src.features.wireframe.services.integrity_refinement import (
     validate_and_refine_skeleton_integrity,
 )
 from src.features.wireframe.services.judgement import judge_skeleton
-from src.features.wireframe.services.layout import build_flow_diagram
-from src.features.wireframe.services.rendering import render_png
 from src.features.wireframe.services.retrieval import retrieve
 from src.features.wireframe.services.setup import (
     load_knowledge_base,
@@ -37,7 +37,6 @@ from src.features.wireframe.services.setup import (
     serialize_user_stories,
 )
 from src.features.wireframe.services.skeleton import generate_skeleton
-from src.features.wireframe.structured_output import WireframeSkeletonSpec
 from src.services.interfaces import ILLM, IWireframeRepository
 
 FEATURE_ROOT = Path(__file__).resolve().parents[1]
@@ -221,7 +220,7 @@ class GenerateWireframesHandler:
             )
         )
 
-        _save_development_output(wireframe, skeleton)
+        save_development_output(wireframe)
 
         logger.info(
             "Run {} done in {:.0f} s: {} screens, {} flows, {} trace links, "
@@ -246,51 +245,3 @@ def _seconds_since(started: float) -> float:
 def _count(issues: Sequence[WireframeValidationIssue], severity: str) -> int:
     """Number of validation issues of one severity."""
     return sum(issue.severity == severity for issue in issues)
-
-
-# TEMPORARY. Development and validation aid, not the delivery mechanism: the final
-# way of handing wireframes to clients is still to be decided. Each run writes its
-# input, skeleton, result and flow diagram under DEVELOPMENT_OUTPUT_DIR/<run_id>/.
-# `var/` is already ignored by git. To drop the feature, delete
-# `_save_development_output`, its call site and this constant.
-DEVELOPMENT_OUTPUT_DIR = Path("var") / "wireframes"
-
-
-def _save_development_output(
-    wireframe: Wireframe,
-    skeleton: WireframeSkeletonSpec,
-) -> None:
-    """Write one run to disk for offline inspection. Must never affect the run."""
-    try:
-        target = DEVELOPMENT_OUTPUT_DIR / wireframe.run_id
-        target.mkdir(parents=True, exist_ok=True)
-
-        _write_json(
-            target / "input.json",
-            {
-                "requirements": wireframe.input_requirements,
-                "user_stories": wireframe.input_user_stories,
-            },
-        )
-        _write_json(target / "skeleton.json", wireframe.skeleton)
-        _write_json(
-            target / "result.json",
-            {
-                "run_id": wireframe.run_id,
-                "issues": wireframe.validation_issues,
-                "judgement": wireframe.judgement,
-            },
-        )
-        (target / "flow.png").write_bytes(_render_flow_png(skeleton))
-    except Exception as exc:
-        logger.warning("Development output could not be written: {}", exc)
-
-
-def _render_flow_png(skeleton: WireframeSkeletonSpec) -> bytes:
-    """Render the deterministic flow diagram of a skeleton."""
-    return render_png(build_flow_diagram(skeleton))
-
-
-def _write_json(path: Path, payload: object) -> None:
-    """Write one indented JSON document."""
-    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")

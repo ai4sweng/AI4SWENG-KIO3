@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import String, UniqueConstraint
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,6 +38,22 @@ class Wireframe(Base):
     # The final judgement, or None when the skeleton was not judged.
     judgement: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
+    # -------------------------
+    # Refinement by user feedback. Empty on a run that was generated from scratch.
+    # -------------------------
+
+    # The run this one was refined from. A refinement never overwrites its parent.
+    parent_run_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("wireframe.run_id"), nullable=True
+    )
+    # The feedback exactly as the user wrote it.
+    feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The requests extracted from the feedback of this run and of its ancestors,
+    # each with an identifier (FB-1, FB-2...).
+    feedback_requests: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list
+    )
+
     def as_dict(self) -> dict[str, Any]:
         # `id` is omitted on purpose: it is assigned by the database.
         return {
@@ -47,4 +63,7 @@ class Wireframe(Base):
             "skeleton": self.skeleton,
             "validation_issues": self.validation_issues or [],
             "judgement": self.judgement,
+            "parent_run_id": self.parent_run_id,
+            "feedback": self.feedback,
+            "feedback_requests": self.feedback_requests or [],
         }

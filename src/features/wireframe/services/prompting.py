@@ -4,6 +4,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import asdict
 
+from src.features.wireframe.domain_models.feedback import FeedbackRequest
 from src.features.wireframe.domain_models.judgement import (
     JudgementFinding,
     WireframeJudgement,
@@ -15,7 +16,10 @@ from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe import prompts
 from src.features.wireframe.services.setup import serialize_user_stories
-from src.features.wireframe.structured_output import WireframeSkeletonSpec
+from src.features.wireframe.structured_output import (
+    WireframeFeedbackRefinement,
+    WireframeSkeletonSpec,
+)
 
 
 def build_skeleton_prompt(
@@ -113,6 +117,31 @@ def build_functional_refinement_prompt(
         requirements=json.dumps(_requirements_for_prompt(requirements), indent=2),
         user_stories=json.dumps(serialize_user_stories(user_stories), indent=2),
         schema=json.dumps(WireframeSkeletonSpec.model_json_schema(), indent=2),
+    )
+
+
+def build_feedback_refinement_prompt(
+    skeleton: WireframeSkeletonSpec,
+    feedback: str,
+    previous_requests: Sequence[FeedbackRequest],
+    requirements: Sequence[FormalRequirement],
+    user_stories: Sequence[FormalUserStory],
+) -> str:
+    """Build the prompt used to revise a skeleton from user feedback."""
+    return prompts.render(
+        prompts.TEMPLATES["skeleton_feedback_refinement"],
+        skeleton=json.dumps(skeleton.model_dump(mode="json"), indent=2),
+        feedback=feedback,
+        previous_requests=previous_requests,
+        previous_requests_json=json.dumps(
+            [request.model_dump(mode="json") for request in previous_requests],
+            indent=2,
+        ),
+        # New requests continue the numbering of the ones already applied.
+        next_request_number=len(previous_requests) + 1,
+        requirements=json.dumps(_requirements_for_prompt(requirements), indent=2),
+        user_stories=json.dumps(serialize_user_stories(user_stories), indent=2),
+        schema=json.dumps(WireframeFeedbackRefinement.model_json_schema(), indent=2),
     )
 
 

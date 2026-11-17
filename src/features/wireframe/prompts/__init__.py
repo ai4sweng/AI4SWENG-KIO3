@@ -12,6 +12,7 @@ SKELETON_JUDGEMENT_CORRECTION_PROMPT = (
 SKELETON_FUNCTIONAL_REFINEMENT_PROMPT = (
     "wireframe_skeleton_functional_refinement_prompt.md"
 )
+SKELETON_FEEDBACK_REFINEMENT_PROMPT = "wireframe_skeleton_feedback_refinement_prompt.md"
 
 render = get_prompt_render(Path(__file__).parent)
 
@@ -21,6 +22,7 @@ TemplateName = Literal[
     "skeleton_judgement",
     "skeleton_judgement_correction",
     "skeleton_functional_refinement",
+    "skeleton_feedback_refinement",
 ]
 
 TEMPLATES: dict[TemplateName, str] = {
@@ -29,4 +31,5 @@ TEMPLATES: dict[TemplateName, str] = {
     "skeleton_judgement": SKELETON_JUDGEMENT_PROMPT,
     "skeleton_judgement_correction": SKELETON_JUDGEMENT_CORRECTION_PROMPT,
     "skeleton_functional_refinement": SKELETON_FUNCTIONAL_REFINEMENT_PROMPT,
+    "skeleton_feedback_refinement": SKELETON_FEEDBACK_REFINEMENT_PROMPT,
 }
