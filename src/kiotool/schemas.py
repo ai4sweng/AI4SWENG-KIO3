@@ -13,7 +13,7 @@ from src.features.user_story.schemas import (
     GenerateUserStoriesOut,
     UserStoryIn,
 )
-from src.features.wireframe.schemas import GenerateWireframesOut
+from src.features.wireframe.schemas import GenerateWireframesOut, RefineWireframesOut
 
 
 class AgentExecutionIn(BaseModel):
@@ -42,5 +42,5 @@ class AgentExecutionOut(BaseModel):
         GenerateRequirementsAcceptanceCriteriaAggregateOut | None
     ) = None
     nf_requirements: NFRequirementsOut | None = None
-    wireframes: GenerateWireframesOut | None = None
+    wireframes: GenerateWireframesOut | RefineWireframesOut | None = None
     errors: list[ToolErrorOut] = Field(default_factory=list)

@@ -93,7 +93,7 @@ class AgentController:
                     | "refine_non_functional_requirements"
                 ):
                     execution_result.nf_requirements = tool_result
-                case "generate_wireframes":
+                case "generate_wireframes" | "refine_wireframes":
                     execution_result.wireframes = tool_result
                 case _:
                     pass

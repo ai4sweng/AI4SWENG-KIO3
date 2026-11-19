@@ -6,14 +6,25 @@ from src.features.user_story.models import UserStory
 from src.features.wireframe.handlers.generate_wireframes import (
     GenerateWireframesHandler,
 )
+from src.features.wireframe.handlers.refine_wireframes import RefineWireframesHandler
+from src.features.wireframe.models import Wireframe
 from src.features.wireframe.schemas import (
     GenerateWireframesOut,
+    RefineWireframesOut,
     RequirementIn,
     UserStoryIn,
 )
 from src.kiotool import ToolDependencies, kiotool
 
 T = TypeVar("T")
+
+# The LLM every wireframe tool uses: the agent request does not choose one.
+LLM_PROVIDER = "openai"
+LLM_MODEL = "gpt-6-luna"
+
+# -------------------------
+# generate_wireframes
+# -------------------------
 
 
 @kiotool(
@@ -36,7 +47,7 @@ async def generate_wireframes(
         deps, session_id, "requirements", Requirement, "generate_requirements"
     )
 
-    llm = deps.llm_factory.get("openai", "gpt-6-luna")
+    llm = deps.llm_factory.get(LLM_PROVIDER, LLM_MODEL)
     handler = GenerateWireframesHandler(llm, deps.wireframe_repo)
     wireframe = await handler.handle(
         [RequirementIn.model_validate(requirement) for requirement in requirements],
@@ -48,6 +59,44 @@ async def generate_wireframes(
     deps.session.store_value(session_id, "wireframes", wireframe)
 
     return GenerateWireframesOut.from_wireframe(wireframe)
+
+
+# -------------------------
+# refine_wireframes
+# -------------------------
+
+
+@kiotool(
+    name="refine_wireframes",
+    description="""Refine the EXISTING wireframe skeleton from the user's feedback: merge, split, add or remove screens, change the entry points, or reorganize the navigation flows of the wireframe generated in a previous request of the same session.
+
+    # Important
+    Use this tool ONLY when a wireframe already exists in the session and the
+    request asks to change it. It does not change user stories or requirements:
+    refine those with their own tools. Do NOT chain it with generate_wireframes
+    in the same plan.
+    """,
+)
+async def refine_wireframes(
+    deps: ToolDependencies,
+    session_id: str,
+) -> RefineWireframesOut:
+    wireframe = _required_session_wireframe(deps, session_id)
+    # The request prompt is the feedback, as in the other refinement tools.
+    feedback = deps.session.get_value(session_id, "prompt", str)
+
+    llm = deps.llm_factory.get(LLM_PROVIDER, LLM_MODEL)
+    handler = RefineWireframesHandler(llm, deps.wireframe_repo)
+    refined = await handler.handle(wireframe.run_id, feedback)
+    # The next refinement in this session starts from this version.
+    deps.session.store_value(session_id, "wireframes", refined)
+
+    return RefineWireframesOut.from_wireframe(refined)
+
+
+# -------------------------
+# Helpers
+# -------------------------
 
 
 def _to_user_story_in(user_story: UserStory, position: int) -> UserStoryIn:
@@ -86,3 +135,20 @@ def _required_session_list(
             },
         )
     return values
+
+
+def _required_session_wireframe(deps: ToolDependencies, session_id: str) -> Wireframe:
+    """Read the wireframe an earlier tool stored, naming that tool when absent."""
+    try:
+        return deps.session.get_value(session_id, "wireframes", Wireframe)
+    except KeyError:
+        raise ValidationException(
+            message=(
+                "Wireframe refinement requires wireframes in session. "
+                "Run generate_wireframes first."
+            ),
+            details={
+                "required_session_key": "wireframes",
+                "missing_tool_prerequisite": "generate_wireframes",
+            },
+        ) from None
