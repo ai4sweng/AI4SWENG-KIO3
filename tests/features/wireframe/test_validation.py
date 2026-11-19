@@ -95,6 +95,7 @@ def validate(
     flows: list[NavigationFlowBase] | None = None,
     trace_links: list[WireframeTraceLink] | None = None,
     mode: str = "draft",
+    feedback_request_ids: tuple[str, ...] = (),
 ):
     requirements, user_stories = make_inputs()
     skeleton = WireframeSkeletonSpec(
@@ -103,7 +104,13 @@ def validate(
         flows=flows or [],
         trace_links=trace_links or [],
     )
-    return validate_skeleton_integrity(skeleton, requirements, user_stories, mode=mode)
+    return validate_skeleton_integrity(
+        skeleton,
+        requirements,
+        user_stories,
+        mode=mode,
+        feedback_request_ids=feedback_request_ids,
+    )
 
 
 def issue_codes(issues):
@@ -302,6 +309,60 @@ def test_detects_mismatched_and_duplicate_trace_inputs():
         "trace_input_type_mismatch",
         "duplicate_trace_input",
     }
+
+
+def test_a_screen_traced_only_to_a_feedback_request_is_traced():
+    home = make_screen("SCR-001", "/")
+    review = make_screen("SCR-002", "/review")
+
+    issues = validate(
+        [home, review],
+        [make_flow("FLOW-001", home.id, review.id)],
+        [
+            make_trace("WTRACE-001", home.id),
+            make_trace("WTRACE-002", review.id, "FB-1", "feedback"),
+        ],
+        feedback_request_ids=("FB-1",),
+    )
+
+    assert issues == []
+
+
+def test_a_feedback_request_the_run_does_not_have_is_unknown():
+    home = make_screen("SCR-001", "/")
+
+    issues = validate(
+        [home],
+        trace_links=[make_trace("WTRACE-001", home.id, "FB-2", "feedback")],
+        feedback_request_ids=("FB-1",),
+    )
+
+    [unknown] = [issue for issue in issues if issue.code == "unknown_trace_input"]
+    assert "feedback request 'FB-2'" in unknown.message
+
+
+def test_a_generated_run_has_no_feedback_requests_to_cite():
+    home = make_screen("SCR-001", "/")
+
+    issues = validate(
+        [home],
+        trace_links=[make_trace("WTRACE-001", home.id, "FB-1", "feedback")],
+    )
+
+    assert "unknown_trace_input" in issue_codes(issues)
+
+
+def test_a_feedback_request_cited_as_a_requirement_is_mislabeled():
+    home = make_screen("SCR-001", "/")
+
+    issues = validate(
+        [home],
+        trace_links=[make_trace("WTRACE-001", home.id, "FB-1", "requirement")],
+        feedback_request_ids=("FB-1",),
+    )
+
+    assert "trace_input_type_mismatch" in issue_codes(issues)
+    assert "unknown_trace_input" not in issue_codes(issues)
 
 
 def test_self_loop_alone_does_not_connect_a_screen():

@@ -50,7 +50,8 @@ FEEDBACK>>>
 1. Extract every distinct change the feedback asks for as one request, including
    the ones the current skeleton already does. Restate each as a single
    self-contained sentence. Number them consecutively starting at
-   FB-{{ next_request_number }}.
+   FB-{{ next_request_number }}, and never reuse the identifier of an earlier
+   request.
 2. For each request, set `status` to `applied` when you change the skeleton for
    it, or to `already_satisfied` when the current skeleton already does what it
    asks. In `explanation`, name in one sentence the screens and flows you
@@ -65,8 +66,11 @@ FEEDBACK>>>
    merged or split, update every flow and trace link that referred to it, and
    keep the capabilities and feedback states its requirements and user stories
    still need.
-6. Trace links may only cite requirements and user stories. An element added
-   only because of the feedback stays without a trace link.
+6. Trace every change to the request that motivates it. Each screen you add or
+   change for a request cites that request in one of its trace links, with
+   `input_type` set to `feedback` and the request identifier as `id`. Keep the
+   trace links to requirements, user stories and earlier requests, and do not
+   change the skeleton for a request that is already satisfied.
 7. Keep capabilities and feedback generic. Do not specify widgets, layout,
    persistence, or backend implementation details.
 

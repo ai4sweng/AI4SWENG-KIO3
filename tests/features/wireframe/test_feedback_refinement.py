@@ -69,7 +69,7 @@ def test_the_prompt_carries_the_feedback_and_the_current_skeleton() -> None:
 
     assert "Merge the login and registration screens." in prompt
     assert make_skeleton().screens[0].id in prompt
-    assert "starting at FB-1." in " ".join(prompt.split())
+    assert "starting at FB-1," in " ".join(prompt.split())
     assert "Requests Already Applied" not in prompt
 
 
@@ -83,4 +83,4 @@ def test_new_requests_continue_the_numbering_of_earlier_ones() -> None:
 
     assert "Requests Already Applied" in prompt
     assert "Give the retailer its own entry." in prompt
-    assert "starting at FB-3." in " ".join(prompt.split())
+    assert "starting at FB-3," in " ".join(prompt.split())

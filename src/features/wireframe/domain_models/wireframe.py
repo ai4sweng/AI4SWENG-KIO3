@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from src.features.wireframe.domain_models.common import StrictModel, EvidenceLink
+from src.features.wireframe.domain_models.feedback import FeedbackRequestId
 from src.features.wireframe.domain_models.ui_types import ScreenPurpose
 from src.features.wireframe.domain_models.requirements import RequirementRef
 from src.features.wireframe.domain_models.user_stories import UserStoryId
@@ -184,13 +185,16 @@ class NavigationFlowBase(StrictModel):
 
 class TraceInputRef(StrictModel):
     """
-    A single requirement or user story justifying a 'WireframeTraceLink',
-    with its own relation, rationale, and evidence.
+    A single requirement, user story or feedback request justifying a
+    'WireframeTraceLink', with its own relation, rationale, and evidence.
     """
 
-    id: RequirementRef | UserStoryId
-    input_type: Literal["requirement", "user_story"] = Field(
-        description="Whether 'id' refers to a requirement or a user story."
+    id: RequirementRef | UserStoryId | FeedbackRequestId
+    input_type: Literal["requirement", "user_story", "feedback"] = Field(
+        description=(
+            "Whether 'id' refers to a requirement, a user story, or a request "
+            "extracted from user feedback (FB-1, FB-2...)."
+        )
     )
     relation: WireframeTraceRelation
     explanation: str = Field(default="", description="Rationale for the trace link.")
@@ -202,14 +206,15 @@ class TraceInputRef(StrictModel):
 
 class WireframeTraceLink(StrictModel):
     """
-    Traceability relation from one or more requirements/user stories to a
-    screen. A screen commonly ends up justified by more than one source at
-    once (e.g. a requirement and the user story that motivated it).
+    Traceability relation from one or more requirements, user stories or
+    feedback requests to a screen. A screen commonly ends up justified by more
+    than one source at once (e.g. a requirement and the user story that
+    motivated it).
     """
 
     id: WireframeTraceId
     from_input: list["TraceInputRef"] = Field(
         min_length=1,
-        description="Requirements/user stories this link traces from.",
+        description="Requirements, user stories or feedback requests this link traces from.",
     )
     to_screen: ScreenId

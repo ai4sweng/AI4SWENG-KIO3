@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import asdict
 from time import perf_counter
 from uuid import uuid4
@@ -98,14 +99,11 @@ class RefineWireframesHandler:
                 details={"run_id": run_id},
             )
 
-        # The identifiers are assigned here, continuing the numbering of the
-        # earlier requests, whatever numbers the model chose.
-        new_requests = [
-            request.model_copy(update={"id": f"FB-{number}"})
-            for number, request in enumerate(
-                answer.requests, start=len(previous_requests) + 1
-            )
-        ]
+        # The model numbers the requests and its trace links cite those numbers,
+        # so they are kept as they come. They must not repeat one another or an
+        # earlier request, or a trace link would be ambiguous.
+        new_requests = answer.requests
+        _check_request_ids(previous_requests, new_requests)
 
         # A skeleton that already does everything asked gets no new version. The
         # requests say where it already does it.
@@ -121,12 +119,17 @@ class RefineWireframesHandler:
             )
 
         # -------------------------
-        # Integrity validation. Nothing is repaired or judged automatically yet:
-        # both steps only know requirements and user stories, and would undo what
-        # the user asked for.
+        # Integrity validation, with the requests as inputs that trace links may
+        # cite. Nothing is repaired or judged automatically yet: both steps only
+        # know requirements and user stories, and would undo what the user asked
+        # for.
         # -------------------------
+        all_requests = [*previous_requests, *new_requests]
         issues = validate_skeleton_integrity(
-            answer.skeleton, requirements, user_stories
+            answer.skeleton,
+            requirements,
+            user_stories,
+            feedback_request_ids=[request.id for request in all_requests],
         )
 
         # -------------------------
@@ -143,8 +146,7 @@ class RefineWireframesHandler:
                 parent_run_id=parent.run_id,
                 feedback=feedback,
                 feedback_requests=[
-                    request.model_dump(mode="json")
-                    for request in [*previous_requests, *new_requests]
+                    request.model_dump(mode="json") for request in all_requests
                 ],
             )
         )
@@ -164,3 +166,33 @@ class RefineWireframesHandler:
             sum(issue.severity == "warning" for issue in issues),
         )
         return wireframe
+
+
+def _check_request_ids(
+    previous_requests: Sequence[FeedbackRequest],
+    new_requests: Sequence[FeedbackRequest],
+) -> None:
+    """Fail when the new requests repeat an identifier, theirs or an earlier one."""
+    new_ids = [request.id for request in new_requests]
+    previous_ids = {request.id for request in previous_requests}
+    if len(set(new_ids)) == len(new_ids) and not previous_ids & set(new_ids):
+        expected = [
+            f"FB-{number}"
+            for number in range(
+                len(previous_ids) + 1, len(previous_ids) + len(new_ids) + 1
+            )
+        ]
+        if new_ids != expected:
+            # Unexpected but harmless: the identifiers are still unique.
+            logger.warning(
+                "Feedback requests numbered {} instead of {}", new_ids, expected
+            )
+        return
+
+    raise KioException(
+        message="The LLM gave the same identifier to more than one feedback request.",
+        details={
+            "previous_request_ids": sorted(previous_ids),
+            "new_request_ids": new_ids,
+        },
+    )

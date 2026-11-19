@@ -1,7 +1,7 @@
 """Rule-based semantic validation for generated wireframe skeletons."""
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
@@ -15,19 +15,37 @@ from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 _INTERACTIVE_TRIGGERS = {"navigation", "selection", "action", "submission"}
 
+# How each trace input type is named in issue messages.
+_INPUT_TYPE_NAMES = {
+    "requirement": "requirement",
+    "user_story": "user story",
+    "feedback": "feedback request",
+}
+
 
 def validate_skeleton_integrity(
     skeleton: WireframeSkeletonSpec,
     requirements: Sequence[FormalRequirement],
     user_stories: Sequence[FormalUserStory],
     mode: Mode = "draft",
+    *,
+    feedback_request_ids: Collection[str] = (),
 ) -> list[WireframeValidationIssue]:
-    """Return deterministic structural and quality findings for a skeleton."""
+    """Return deterministic structural and quality findings for a skeleton.
+
+    `feedback_request_ids` are the requests a refined run reflects (FB-1,
+    FB-2...). Trace links may cite them like requirements and user stories. A
+    generated run has none.
+    """
     # Build authoritative ID sets before validating cross-references.
     issues: list[WireframeValidationIssue] = []
     screen_ids = {screen.id for screen in skeleton.screens}
-    requirement_ids = {requirement.ref for requirement in requirements}
-    user_story_ids = {user_story.id for user_story in user_stories}
+    # The identifiers a trace input may cite, by input type.
+    known_input_ids = {
+        "requirement": {requirement.ref for requirement in requirements},
+        "user_story": {user_story.id for user_story in user_stories},
+        "feedback": set(feedback_request_ids),
+    }
 
     # Check for duplicate identifiers and repeated screen behavior types.
     _validate_duplicate_ids(
@@ -63,8 +81,8 @@ def validate_skeleton_integrity(
     _validate_duplicate_flows(issues, skeleton)
 
     # Validate trace targets and their references to authoritative inputs.
-    # Every screen must be traced to at least one requirement or user story,
-    # and every trace input must resolve to a known ID.
+    # Every screen must be traced to at least one requirement, user story or
+    # feedback request, and every trace input must resolve to a known ID.
     traced_screen_ids: set[str] = set()
     for trace_link in skeleton.trace_links:
         if trace_link.to_screen not in screen_ids:
@@ -86,8 +104,7 @@ def validate_skeleton_integrity(
             issues,
             trace_link.id,
             trace_link.from_input,
-            requirement_ids,
-            user_story_ids,
+            known_input_ids,
         )
 
     # Report disconnected or untraced screens as quality findings.
@@ -221,10 +238,9 @@ def _validate_trace_inputs(
     issues: list[WireframeValidationIssue],
     trace_link_id: str,
     trace_inputs: Sequence[TraceInputRef],
-    requirement_ids: set[str],
-    user_story_ids: set[str],
+    known_input_ids: dict[str, set[str]],
 ) -> None:
-    """Report repeated or invalid requirement and user-story trace inputs."""
+    """Report repeated or invalid trace inputs."""
     # Tracks the combination of input type and ID to detect duplicates within a single trace link.
     seen_inputs: set[tuple[str, str]] = set()
     for trace_input in trace_inputs:
@@ -243,29 +259,18 @@ def _validate_trace_inputs(
             )
         seen_inputs.add(input_key)
 
-        # Select the ID set that matches the declared type and retain the other set for
-        # distinguishing a type mismatch from a reference that does not exist at all.
-        expected_ids = (
-            requirement_ids
-            if trace_input.input_type == "requirement"
-            else user_story_ids
-        )
-        other_ids = (
-            user_story_ids
-            if trace_input.input_type == "requirement"
-            else requirement_ids
-        )
-        if trace_input.id in expected_ids:
+        if trace_input.id in known_input_ids[trace_input.input_type]:
             # The input resolves within its declared namespace, so it needs no issue.
             continue
 
-        # A known ID in the opposite namespace is mislabeled; otherwise it is unknown.
-        code = (
-            "trace_input_type_mismatch"
-            if trace_input.id in other_ids
-            else "unknown_trace_input"
+        # A known ID in another namespace is mislabeled; otherwise it is unknown.
+        known_elsewhere = any(
+            trace_input.id in ids
+            for input_type, ids in known_input_ids.items()
+            if input_type != trace_input.input_type
         )
-        expected_type = trace_input.input_type.replace("_", " ")
+        code = "trace_input_type_mismatch" if known_elsewhere else "unknown_trace_input"
+        expected_type = _INPUT_TYPE_NAMES[trace_input.input_type]
         issues.append(
             WireframeValidationIssue(
                 code=code,

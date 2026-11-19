@@ -2,8 +2,18 @@ from pathlib import Path
 
 import pytest
 
-from src.core.exceptions.base import NotFoundException, ValidationException
+from src.core.exceptions.base import (
+    KioException,
+    NotFoundException,
+    ValidationException,
+)
 from src.features.wireframe.domain_models.feedback import FeedbackRequestStatus
+from src.features.wireframe.domain_models.wireframe import (
+    NavigationFlowBase,
+    TraceInputRef,
+    UIScreenBase,
+    WireframeTraceLink,
+)
 from src.features.wireframe.handlers.generate_wireframes import (
     GenerateWireframesHandler,
 )
@@ -34,6 +44,7 @@ def refining_llm(
     *request_texts: str,
     app_name: str = "Storefront",
     status: FeedbackRequestStatus = FeedbackRequestStatus.applied,
+    first_number: int = 1,
 ) -> FakeWireframeLLM:
     """An LLM that answers with the given requests and a skeleton named app_name.
 
@@ -41,10 +52,9 @@ def refining_llm(
     """
     return FakeWireframeLLM(
         refinement=WireframeFeedbackRefinement(
-            # Numbered wrongly on purpose: the handler assigns the identifiers.
             requests=[
-                make_feedback_request(f"FB-{90 + position}", text, status)
-                for position, text in enumerate(request_texts)
+                make_feedback_request(f"FB-{number}", text, status)
+                for number, text in enumerate(request_texts, start=first_number)
             ],
             skeleton=make_skeleton().model_copy(update={"app_name": app_name}),
         )
@@ -91,7 +101,7 @@ async def test_a_refinement_is_saved_as_a_new_run_that_points_to_its_parent() ->
 
 
 @pytest.mark.asyncio
-async def test_the_handler_numbers_the_extracted_requests() -> None:
+async def test_the_requests_keep_the_numbers_the_model_gave_them() -> None:
     repo = InMemoryWireframeRepository()
     parent = await generated_run(repo)
 
@@ -113,7 +123,9 @@ async def test_a_second_refinement_inherits_and_continues_the_requests() -> None
     first = await RefineWireframesHandler(
         refining_llm("Rename the application."), repo
     ).handle(parent.run_id, FEEDBACK)
-    llm = refining_llm("Give the retailer its own entry.", app_name="Shopfront")
+    llm = refining_llm(
+        "Give the retailer its own entry.", app_name="Shopfront", first_number=2
+    )
 
     second = await RefineWireframesHandler(llm, repo).handle(
         first.run_id, "The retailer needs its own entry."
@@ -127,6 +139,79 @@ async def test_a_second_refinement_inherits_and_continues_the_requests() -> None
     # The model refines the refined skeleton and is told what it already reflects.
     assert '"app_name": "Storefront"' in llm.prompts[0]
     assert "Rename the application." in llm.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_a_request_that_reuses_an_earlier_number_creates_no_run() -> None:
+    repo = InMemoryWireframeRepository()
+    parent = await generated_run(repo)
+    first = await RefineWireframesHandler(
+        refining_llm("Rename the application."), repo
+    ).handle(parent.run_id, FEEDBACK)
+    # FB-1 is already taken by the first refinement.
+    llm = refining_llm("Give the retailer its own entry.", app_name="Shopfront")
+
+    with pytest.raises(KioException) as exc_info:
+        await RefineWireframesHandler(llm, repo).handle(
+            first.run_id, "The retailer needs its own entry."
+        )
+
+    assert exc_info.value.details["new_request_ids"] == ["FB-1"]
+    assert repo.saved == [parent, first]
+
+
+@pytest.mark.asyncio
+async def test_a_screen_added_for_a_request_is_traced_to_it() -> None:
+    repo = InMemoryWireframeRepository()
+    parent = await generated_run(repo)
+    skeleton = make_skeleton()
+    review = UIScreenBase(
+        id="SCR-003",
+        name="Order review",
+        description="Reviews the order before paying.",
+        route="/review",
+        purpose="process",
+    )
+    refined_skeleton = skeleton.model_copy(
+        update={
+            "screens": [*skeleton.screens, review],
+            "flows": [
+                *skeleton.flows,
+                NavigationFlowBase(
+                    id="FLOW-003",
+                    from_screen="SCR-002",
+                    to_screen=review.id,
+                    trigger="navigation",
+                    trigger_label="Review order",
+                ),
+            ],
+            "trace_links": [
+                *skeleton.trace_links,
+                WireframeTraceLink(
+                    id="WTRACE-003",
+                    from_input=[
+                        TraceInputRef(
+                            id="FB-1", input_type="feedback", relation="satisfies"
+                        )
+                    ],
+                    to_screen=review.id,
+                ),
+            ],
+        }
+    )
+    llm = FakeWireframeLLM(
+        refinement=WireframeFeedbackRefinement(
+            requests=[make_feedback_request("FB-1", "Review the order first.")],
+            skeleton=refined_skeleton,
+        )
+    )
+
+    refined = await RefineWireframesHandler(llm, repo).handle(
+        parent.run_id, "Add a review step before paying."
+    )
+
+    # Neither untraced nor an unknown input: the request justifies the screen.
+    assert refined.validation_issues == []
 
 
 @pytest.mark.asyncio
