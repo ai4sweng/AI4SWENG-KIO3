@@ -31,6 +31,12 @@ class Backend(Protocol):
     async def health(self) -> dict[str, Any]: ...
     async def tools(self) -> dict[str, Any]: ...
     async def plan(self, prompt: str, label: str) -> list[str]: ...
+    async def clarify(
+        self, prompt: str, patience: int, label: str
+    ) -> dict[str, Any]: ...
+    async def brief(
+        self, clarification: dict[str, Any], answers: dict[str, str], label: str
+    ) -> dict[str, Any]: ...
     async def run(
         self,
         payload: dict[str, Any],
@@ -118,6 +124,39 @@ class LiveBackend:
             seconds=round(time.monotonic() - started, 3),
         )
         return plan
+
+    async def _post_data(self, path: str, payload: dict[str, Any]) -> Any:
+        try:
+            response = await self.client.post(path, json={"payload": payload})
+        except httpx.TransportError as exc:
+            raise Kio3Error(f"KIO3 is not reachable at {self.base_url} ({exc})")
+        if response.status_code != 200:
+            raise Kio3Error(f"{path} → {_explain(response)}")
+        return response.json()["data"]
+
+    async def clarify(self, prompt: str, patience: int, label: str) -> dict[str, Any]:
+        started = time.monotonic()
+        data = await self._post_data(
+            "/clarification/", {"prompt": prompt, "patience": patience}
+        )
+        self._record(
+            call="clarify",
+            label=label,
+            prompt=prompt,
+            result=data,
+            seconds=round(time.monotonic() - started, 3),
+        )
+        return data
+
+    async def brief(
+        self, clarification: dict[str, Any], answers: dict[str, str], label: str
+    ) -> dict[str, Any]:
+        data = await self._post_data(
+            "/clarification/brief",
+            {"clarification": clarification, "answers": answers},
+        )
+        self._record(call="brief", label=label, answers=answers, result=data)
+        return data
 
     async def run(
         self,
@@ -292,6 +331,23 @@ class ReplayBackend:
         record = self._take("plan", label)
         await asyncio.sleep(record.get("seconds", 1.0) / self.speed)
         return record["result"]
+
+    def recorded(self, call: str, label: str) -> dict[str, Any] | None:
+        """The record of a call, without consuming it."""
+        return next(
+            (r for r in self.records if r["call"] == call and r.get("label") == label),
+            None,
+        )
+
+    async def clarify(self, prompt: str, patience: int, label: str) -> dict[str, Any]:
+        record = self._take("clarify", label)
+        await asyncio.sleep(record.get("seconds", 1.0) / self.speed)
+        return record["result"]
+
+    async def brief(
+        self, clarification: dict[str, Any], answers: dict[str, str], label: str
+    ) -> dict[str, Any]:
+        return self._take("brief", label)["result"]
 
     async def run(
         self,

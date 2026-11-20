@@ -8,7 +8,7 @@ from rich.console import Console
 
 from kio3_cli import server, views
 from kio3_cli.backend import Kio3Error, ReplayBackend
-from kio3_cli.repl import describe_inputs, parse_stories, prompt_for
+from kio3_cli.repl import Repl, describe_inputs, parse_stories, prompt_for
 from kio3_cli.state import RunState
 
 PLAN = ["generate_user_stories", "evaluate_user_stories"]
@@ -403,3 +403,93 @@ def test_confirmed_runs_are_marked() -> None:
     assert state.plan_confirmed
     assert "confirmed by the user" in _render(views.steps_panel(state))
     assert "confirmed:" in views.run_summary(1, state).plain
+
+
+CLARIFICATION = {
+    "prompt": "Build ShopLite, an online shop.",
+    "patience": 1,
+    "stated": [{"slot": "product", "text": "ShopLite, an online shop"}],
+    "gaps": [
+        {
+            "id": "G1",
+            "slot": "rules_scope",
+            "kind": "in_domain",
+            "impact": "high",
+            "topic": "Payment methods",
+            "question": "Which payment methods?",
+            "assumption": "card only",
+            "action": "ask",
+        },
+        {
+            "id": "G2",
+            "slot": "constraints",
+            "kind": "technical",
+            "impact": "medium",
+            "topic": "Platform",
+            "question": "Web or mobile?",
+            "assumption": "responsive web app",
+            "action": "assume",
+        },
+    ],
+}
+BRIEF = {
+    "brief": "Project brief for the request: Build ShopLite, an online shop.",
+    "items": [
+        {"slot": "product", "text": "ShopLite, an online shop", "source": "given"},
+        {
+            "slot": "rules_scope",
+            "text": "Payment methods: card and PayPal",
+            "source": "asked",
+        },
+        {
+            "slot": "constraints",
+            "text": "Platform: responsive web app",
+            "source": "assumed",
+        },
+    ],
+}
+
+
+def test_prompt_shows_the_patience() -> None:
+    assert "patience 2" in prompt_for("confirm", 2)
+    assert "(auto, patience 0)" in prompt_for("auto", 0)
+    assert "patience" not in prompt_for("confirm")
+
+
+def test_clarification_and_brief_views_render() -> None:
+    shown = _render(views.clarification_view(CLARIFICATION, 100))
+    assert "in-domain" in shown and "ask you" in shown
+    assert "assume: responsive web app" in shown
+    brief = _render(views.brief_view(BRIEF))
+    assert "Payment methods: card and PayPal [asked]" in brief
+    assert "(nothing specified)" in brief  # e.g. the Why slot
+
+
+def test_replay_shows_the_recorded_clarification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording = tmp_path / "session.jsonl"
+    records = [
+        {"call": "clarify", "label": "step-1", "result": CLARIFICATION, "seconds": 0},
+        {
+            "call": "brief",
+            "label": "step-1",
+            "answers": {"G1": "card and PayPal"},
+            "result": BRIEF,
+        },
+    ]
+    recording.write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    backend = ReplayBackend(recording, speed=100)
+    console = Console(width=100, color_system=None, record=True)
+    monkeypatch.setattr("builtins.input", lambda *_: "")
+
+    with asyncio.Runner() as runner:
+        repl = Repl(console, backend, runner, replay_steps=[])
+        assert repl.backend.recorded("clarify", "step-1") is not None  # type: ignore[attr-defined]
+        brief = repl.clarify(CLARIFICATION["prompt"], "step-1")
+
+    assert brief == BRIEF["brief"]
+    shown = console.export_text()
+    assert "Which payment methods?" in shown
+    assert "› card and PayPal" in shown  # the recorded answer, not typed again
+    assert backend.records == []  # both calls consumed

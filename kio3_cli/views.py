@@ -803,3 +803,105 @@ def _counts(response: dict[str, Any]) -> Iterable[tuple[str, list[Any]]]:
         "performance requirements",
         (response.get("nf_requirements") or {}).get("nf_requirements", []),
     )
+
+
+# ── input prompt enrichment (printed into the scrollback) ────────────────────
+
+_KINDS = {
+    "in_domain": ("in-domain", f"bold {RUN}"),
+    "technical": ("technical", TOOL),
+    "inferable": ("inferable", MUTED),
+}
+_SOURCES = {
+    "given": OK,
+    "asked": f"bold {RUN}",
+    "assumed": TOOL,
+    "inferred": MUTED,
+}
+SLOT_TITLES = {
+    "product": "Product",
+    "who": "Who (user roles)",
+    "what": "What (capabilities)",
+    "why": "Why (value)",
+    "rules_scope": "Rules & scope",
+    "constraints": "Constraints",
+}
+
+
+def clarification_view(data: dict[str, Any], width: int) -> RenderableType:
+    """The gaps of the request, each with its kind and what happens to it."""
+    gaps = data.get("gaps") or []
+    asked = sum(gap["action"] == "ask" for gap in gaps)
+    title = Text.assemble(
+        ("Clarification", "bold"),
+        (
+            f"  patience {data.get('patience')} · {len(data.get('stated') or [])} "
+            f"facts stated · {len(gaps)} gaps · {asked} to ask",
+            MUTED,
+        ),
+    )
+    table = Table(box=box.SIMPLE_HEAD, padding=(0, 1), header_style=MUTED)
+    table.add_column("kind", no_wrap=True, min_width=9)
+    table.add_column("slot", style=MUTED, no_wrap=True, min_width=11)
+    table.add_column("gap", no_wrap=True, min_width=12)
+    table.add_column("impact", style=MUTED, no_wrap=True, min_width=6)
+    table.add_column("→", overflow="ellipsis", no_wrap=True)
+    room = max(20, width - 78)
+    for gap in gaps:
+        kind, style = _KINDS.get(gap["kind"], (gap["kind"], ""))
+        match gap["action"]:
+            case "ask":
+                action = Text("ask you", style=f"bold {RUN}")
+            case "assume":
+                action = Text(f"assume: {short(gap['assumption'], room)}", style=TOOL)
+            case _:
+                action = Text(f"infer: {short(gap['assumption'], room)}", style=MUTED)
+        table.add_row(
+            Text(kind, style=style),
+            gap["slot"],
+            short(gap["topic"], 24),
+            gap["impact"],
+            action,
+        )
+    legend = Text(
+        "in-domain → ask the human (most impactful first, up to the patience) · "
+        "technical → assume a default · inferable → resolve silently",
+        style=MUTED,
+    )
+    return Padding(Group(title, table, legend), (1, 0, 1, 2))
+
+
+def question_line(number: int, total: int, gap: dict[str, Any]) -> Text:
+    return Text.assemble(
+        (f"  Q{number}/{total} ", f"bold {RUN}"),
+        (gap["question"], "bold"),
+        (f"   Enter keeps: {gap['assumption']}", MUTED),
+    )
+
+
+def brief_view(data: dict[str, Any]) -> RenderableType:
+    """The enriched brief, each value tagged with where it comes from."""
+    items = data.get("items") or []
+    body = Text()
+    for number, (slot, slot_title) in enumerate(SLOT_TITLES.items(), start=1):
+        if number > 1:
+            body.append("\n")
+        body.append(f"{number}. {slot_title}\n", style="bold")
+        slot_items = [item for item in items if item["slot"] == slot]
+        for item in slot_items:
+            body.append(f"   • {item['text']} ")
+            body.append(f"[{item['source']}]\n", style=_SOURCES.get(item["source"], ""))
+        if not slot_items:
+            body.append("   (nothing specified)\n", style=MUTED)
+    counts = "  ".join(
+        f"{sum(item['source'] == source for item in items)} {source}"
+        for source in _SOURCES
+    )
+    body.rstrip()
+    return Panel(
+        body,
+        title="[bold]Enriched brief",
+        subtitle=f"[{MUTED}]{counts}",
+        border_style=ACCENT,
+        padding=(0, 1),
+    )

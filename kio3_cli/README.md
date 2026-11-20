@@ -59,6 +59,7 @@ Book me a train ticket to Brussels            ← out of scope: the planner decl
 | Command | Effect |
 |---|---|
 | `/mode [confirm\|auto]` | confirm each plan before it runs (default), or run directly |
+| `/patience [off\|0-5\|low\|medium\|high]` | enrich each request into a brief before planning, asking at most N questions (off by default; low = 0, medium = 2, high = 5) |
 | `/text` | attach an input text: paste it, then a line with only `.` |
 | `/load FILE` | attach an input text from a file |
 | `/stories FILE` | attach user stories (one per line, or a JSON list) for requests like "evaluate the provided user stories" |
@@ -70,6 +71,30 @@ Book me a train ticket to Brussels            ← out of scope: the planner decl
 | `/help`, `/quit` | |
 
 The prompt has history (↑) and line editing.
+
+## Input prompt enrichment (`/patience`)
+
+With `/patience N` set, a request that comes without an attached text is first
+turned into an **enriched brief**, and that brief is the text the tools work on:
+
+1. `POST /clarification/` checks the request against a six-slot brief template
+   (product, who, what, why, rules & scope, constraints) and lists the gaps,
+   each classified as **in-domain** (only the stakeholder can decide it),
+   **technical** (an engineering default) or **inferable** (follows from the
+   request or the domain);
+2. the N in-domain gaps with the highest impact are asked at the prompt (Enter
+   keeps the proposed default); every other gap is assumed or inferred;
+3. `POST /clarification/brief` composes the brief, each value tagged
+   `[given]`, `[asked]`, `[assumed]` or `[inferred]`; Enter goes on to the plan.
+
+```
+kio3 › /patience 2
+kio3 (patience 2) › Build ShopLite, an online shop for small retailers. Customers buy products, retailers manage them.
+```
+
+`/patience 0` enriches without asking anything; `/patience off` sends requests
+as they are. Recordings include the clarification and the answers, so a replay
+shows them too.
 
 ## While a request runs, and after
 

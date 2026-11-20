@@ -21,11 +21,16 @@ from kio3_cli.backend import (
     Kio3Error,
     LiveBackend,
     RecordedStep,
+    ReplayBackend,
 )
 from kio3_cli.keys import KeyReader
 from kio3_cli.state import RunState
 
 TITLE = "KIO3"
+
+# /patience presets: how many questions the user is willing to answer
+PATIENCE_PRESETS = {"low": 0, "medium": 2, "high": 5}
+MAX_PATIENCE = 5
 
 # keys that accept the plan on the confirmation screen (clickers send → / PgDn)
 RUN_KEYS = ("enter", "right", "pgdn", "y")
@@ -36,6 +41,10 @@ COMMANDS = [
         "the planner proposes a plan, you confirm it, then watch it run live",
     ),
     ("/mode [confirm|auto]", "confirm each plan before it runs (default), or not"),
+    (
+        "/patience [off|0-5|low|medium|high]",
+        "enrich each request into a brief first, asking you at most N questions",
+    ),
     ("/text", "attach an input text: paste it, then a line with only '.'"),
     ("/load FILE", "attach an input text from a file"),
     ("/stories FILE", "attach user stories: one per line, or a JSON list"),
@@ -49,11 +58,14 @@ COMMANDS = [
 ]
 
 
-def prompt_for(mode: str) -> str:
+def prompt_for(mode: str, patience: int | None = None) -> str:
     def esc(code: str) -> str:
         return f"\001\033[{code}m\002"  # \001 \002: invisible to readline
 
-    shown = "" if mode == "confirm" else f" {esc('2')}(auto){esc('0')}"
+    flags = ([] if mode == "confirm" else ["auto"]) + (
+        [] if patience is None else [f"patience {patience}"]
+    )
+    shown = f" {esc('2')}({', '.join(flags)}){esc('0')}" if flags else ""
     return f"{esc('1;36')}kio3{esc('0')}{shown} {esc('1;36')}›{esc('0')} "
 
 
@@ -136,6 +148,7 @@ class Repl:
         self.stories: list[dict[str, str]] = []
 
         self.mode = "confirm"  # or "auto": run without confirming the plan
+        self.patience: int | None = None  # None: no input prompt enrichment
         self.requests = 0
         self.steps = 0
         self.last: tuple[int, RunState, dict[str, Any]] | None = None
@@ -155,6 +168,10 @@ class Repl:
     @property
     def page_height(self) -> int:
         return self.console.size.height - 4  # header, rule, top padding, footer
+
+    @property
+    def prompt(self) -> str:
+        return prompt_for(self.mode, self.patience)
 
     @property
     def features(self) -> dict[str, str]:
@@ -243,10 +260,10 @@ class Repl:
                 Text("end of the recording · /quit to exit", style=views.MUTED)
             )
         if not self.replay_steps:
-            return input(prompt_for(self.mode))
+            return input(self.prompt)
         step = self.replay_steps[0]
         shown = step.prompt if step.call == "run" else f"/plan {step.prompt}"
-        typed = input(f"{prompt_for(self.mode)}\001\033[2m\002{shown}\001\033[0m\002  ")
+        typed = input(f"{self.prompt}\001\033[2m\002{shown}\001\033[0m\002  ")
         if typed.strip():
             return typed  # a command typed by the presenter
         return shown
@@ -281,6 +298,8 @@ class Repl:
                 self.print_inputs()
             case "mode":
                 self.set_mode(arg)
+            case "patience":
+                self.set_patience(arg)
             case "plan":
                 self.plan(arg)
             case "tools":
@@ -305,6 +324,28 @@ class Repl:
         self.console.print(
             Text(f"mode · {self.mode}: {explained[self.mode]}", style=views.MUTED)
         )
+
+    def set_patience(self, arg: str) -> None:
+        value = arg.lower()
+        if value in ("off", "none"):
+            self.patience = None
+        elif value in PATIENCE_PRESETS:
+            self.patience = PATIENCE_PRESETS[value]
+        elif value.isdigit() and int(value) <= MAX_PATIENCE:
+            self.patience = int(value)
+        elif value:
+            self.error("usage: /patience [off|0-5|low|medium|high]")
+            return
+        if self.patience is None:
+            explained = "off: requests go to the planner as they are"
+        elif self.patience == 0:
+            explained = "0: each request is enriched into a brief without questions"
+        else:
+            explained = (
+                f"{self.patience}: each request is enriched into a brief, asking "
+                f"you at most {self.patience} question{'s' * (self.patience != 1)}"
+            )
+        self.console.print(Text(f"patience · {explained}", style=views.MUTED))
 
     def error(self, message: str) -> None:
         self.console.print(Text(f"✗ {message}", style=views.BAD))
@@ -383,6 +424,12 @@ class Repl:
         if recorded:
             payload, label, source = recorded.payload, recorded.label, ""
             proposal = recorded.proposal
+            if (
+                isinstance(self.backend, ReplayBackend)
+                and self.backend.recorded("clarify", label)
+                and self.clarify(recorded.prompt, label) is None
+            ):
+                return
         else:
             self.steps += 1
             payload = {"prompt": prompt, "text": self.text or prompt}
@@ -390,6 +437,12 @@ class Repl:
                 payload["user_stories"] = self.stories
             label, source = f"step-{self.steps}", self.text_source
             proposal = label + PROPOSAL_SUFFIX if self.mode == "confirm" else None
+            # input prompt enrichment, for a request that comes without a text
+            if self.patience is not None and not self.text and not self.stories:
+                brief = self.clarify(prompt, label)
+                if brief is None:
+                    return
+                payload["text"], source = brief, "enriched brief"
 
         self.requests += 1
         number = self.requests
@@ -425,6 +478,57 @@ class Repl:
                 self.console.print(
                     Text(f"■ #{number} interrupted{note}", style=views.MUTED)
                 )
+
+    def clarify(self, prompt: str, label: str) -> str | None:
+        """Input prompt enrichment: the gaps of the request against the brief
+        template, the questions within the patience, then the enriched brief.
+        None when it failed or the user cancelled it."""
+        replayed: dict[str, str] | None = None
+        if isinstance(self.backend, ReplayBackend):
+            record = self.backend.recorded("brief", label)
+            replayed = (record or {}).get("answers") or {}
+        patience = self.patience or 0
+        try:
+            with self.console.status(
+                "checking the request against the brief template…"
+            ):
+                clarification = self.runner.run(
+                    self.backend.clarify(prompt, patience, label)
+                )
+        except Kio3Error as exc:
+            self.error(str(exc))
+            return None
+        except KeyboardInterrupt:
+            return None
+        self.console.print(views.clarification_view(clarification, self.width))
+
+        questions = [gap for gap in clarification["gaps"] if gap["action"] == "ask"]
+        answers: dict[str, str] = {}
+        for number, gap in enumerate(questions, start=1):
+            self.console.print(views.question_line(number, len(questions), gap))
+            if replayed is not None:
+                answer = replayed.get(gap["id"], "")
+                self.console.print(Text(f"     › {answer}", style=views.MUTED))
+            else:
+                try:
+                    answer = input("     › ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    self.console.print(Text("  cancelled", style=views.MUTED))
+                    return None
+            answers[gap["id"]] = answer
+
+        try:
+            brief = self.runner.run(self.backend.brief(clarification, answers, label))
+        except Kio3Error as exc:
+            self.error(str(exc))
+            return None
+        self.console.print(views.brief_view(brief))
+        try:
+            input("  Enter: plan with this brief · Ctrl-C: cancel ")
+        except (EOFError, KeyboardInterrupt):
+            self.console.print(Text("  cancelled", style=views.MUTED))
+            return None
+        return brief["brief"]
 
     def plan(self, prompt: str) -> None:
         recorded = self.next_replay_step("plan")
