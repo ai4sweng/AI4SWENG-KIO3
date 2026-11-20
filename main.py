@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+import src.features.clarification.router as clarification_route
 import src.features.health.router as health_route
 import src.features.nf_requirement.router as nf_requirement_route
 import src.features.requirement.router as requirement_route
@@ -44,6 +45,8 @@ app.add_exception_handler(
 
 app.include_router(health_route.router)
 app.include_router(agent_route.router)
+# the step before the planner, open like the agent it feeds
+app.include_router(clarification_route.router)
 if read_config().DEMO_TRACE:
     app.include_router(agent_trace_route.router)
 app.include_router(user_story_route.router, dependencies=[WithAuthentication])
