@@ -171,6 +171,8 @@ async def test_a_screen_added_for_a_request_is_traced_to_it() -> None:
         description="Reviews the order before paying.",
         route="/review",
         purpose="process",
+        section_id="SEC-1",
+        is_public=True,
     )
     refined_skeleton = skeleton.model_copy(
         update={

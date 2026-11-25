@@ -4,12 +4,11 @@ from collections import Counter
 from collections.abc import Collection, Sequence
 
 from src.features.wireframe.domain_models.requirements import FormalRequirement
+from src.features.wireframe.domain_models.ui_types import ScreenPurpose
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
-from src.features.wireframe.domain_models.validation import (
-    Mode,
-    WireframeValidationIssue,
-)
+from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe.domain_models.wireframe import TraceInputRef
+from src.features.wireframe.services.navigation import NavigationModel
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 
@@ -27,7 +26,6 @@ def validate_skeleton_integrity(
     skeleton: WireframeSkeletonSpec,
     requirements: Sequence[FormalRequirement],
     user_stories: Sequence[FormalUserStory],
-    mode: Mode = "draft",
     *,
     feedback_request_ids: Collection[str] = (),
 ) -> list[WireframeValidationIssue]:
@@ -55,7 +53,25 @@ def validate_skeleton_integrity(
     _validate_duplicate_ids(
         issues, "trace_link", [trace_link.id for trace_link in skeleton.trace_links]
     )
+    architecture = skeleton.information_architecture
+    _validate_duplicate_ids(
+        issues, "actor", [actor.id for actor in architecture.actors]
+    )
+    _validate_duplicate_ids(
+        issues, "section", [section.id for section in architecture.sections]
+    )
+    _validate_duplicate_ids(
+        issues, "journey", [journey.id for journey in architecture.journeys]
+    )
     _validate_screen_behavior_types(issues, skeleton)
+
+    # Validate the information architecture: sections, actors and the access
+    # and persistent navigation each screen declares.
+    navigation = NavigationModel(skeleton)
+    _validate_sections(issues, skeleton)
+    _validate_actors(issues, skeleton, navigation)
+    _validate_screen_access(issues, skeleton, navigation)
+    _validate_persistent_navigation(issues, skeleton, navigation)
 
     # Validate navigation targets and interaction labels.
     for flow in skeleton.flows:
@@ -76,9 +92,11 @@ def validate_skeleton_integrity(
                 )
             )
 
-    # Detect duplicate routes and semantically identical transitions.
+    # Detect duplicate routes, semantically identical transitions and flows
+    # that repeat persistent navigation.
     _validate_duplicate_routes(issues, skeleton)
     _validate_duplicate_flows(issues, skeleton)
+    _validate_redundant_flows(issues, skeleton)
 
     # Validate trace targets and their references to authoritative inputs.
     # Every screen must be traced to at least one requirement, user story or
@@ -107,8 +125,13 @@ def validate_skeleton_integrity(
             known_input_ids,
         )
 
-    # Report disconnected or untraced screens as quality findings.
-    _validate_screen_connectivity(issues, skeleton, traced_screen_ids, mode)
+    # Check that every journey cites known inputs and can be followed. Not every
+    # user story needs one: those about qualities, such as performance,
+    # describe no path.
+    _validate_journeys(issues, skeleton, navigation, user_stories)
+
+    # Report unreachable or untraced screens as quality findings.
+    _validate_screen_connectivity(issues, skeleton, navigation, traced_screen_ids)
     return issues
 
 
@@ -161,6 +184,234 @@ def _validate_screen_behavior_types(
                         entity_id=screen.id,
                     )
                 )
+
+
+def _validate_sections(
+    issues: list[WireframeValidationIssue], skeleton: WireframeSkeletonSpec
+) -> None:
+    """Report screens in undefined sections and sections without screens."""
+    sections = skeleton.information_architecture.sections
+    section_ids = {section.id for section in sections}
+    for screen in skeleton.screens:
+        if screen.section_id not in section_ids:
+            issues.append(
+                WireframeValidationIssue(
+                    code="unknown_section",
+                    message=(
+                        f"Screen '{screen.id}' belongs to undefined section "
+                        f"'{screen.section_id}'."
+                    ),
+                    entity_type="screen",
+                    entity_id=screen.id,
+                )
+            )
+
+    used_section_ids = {screen.section_id for screen in skeleton.screens}
+    for section in sections:
+        if section.id not in used_section_ids:
+            issues.append(
+                WireframeValidationIssue(
+                    code="empty_section",
+                    message=f"Section '{section.id}' has no screens.",
+                    severity="warning",
+                    entity_type="section",
+                    entity_id=section.id,
+                )
+            )
+
+
+def _validate_actors(
+    issues: list[WireframeValidationIssue],
+    skeleton: WireframeSkeletonSpec,
+    navigation: NavigationModel,
+) -> None:
+    """Report entry and sign-in screens that do not work for their actor."""
+    for actor in skeleton.information_architecture.actors:
+        entry = navigation.screens.get(actor.entry_screen_id)
+        if entry is None:
+            issues.append(
+                WireframeValidationIssue(
+                    code="unknown_entry_screen",
+                    message=(
+                        f"Actor '{actor.id}' enters through undefined screen "
+                        f"'{actor.entry_screen_id}'."
+                    ),
+                    entity_type="actor",
+                    entity_id=actor.id,
+                )
+            )
+        elif entry.purpose == ScreenPurpose.auth:
+            # With the sign-in rule this would loop: whoever signs in continues
+            # to the entry screen, which would be the sign-in screen again.
+            issues.append(
+                WireframeValidationIssue(
+                    code="entry_is_access_screen",
+                    message=(
+                        f"Actor '{actor.id}' enters through access screen "
+                        f"'{entry.id}'. The sign-in screen comes first through "
+                        "the sign-in detour, not as the entry."
+                    ),
+                    entity_type="actor",
+                    entity_id=actor.id,
+                )
+            )
+        elif not navigation.can_open(actor.id, entry.id):
+            issues.append(
+                WireframeValidationIssue(
+                    code="entry_not_allowed",
+                    message=(
+                        f"Actor '{actor.id}' enters through screen '{entry.id}', "
+                        "which does not admit it."
+                    ),
+                    entity_type="actor",
+                    entity_id=actor.id,
+                )
+            )
+
+        if actor.sign_in_screen_id is None:
+            continue
+        sign_in = navigation.screens.get(actor.sign_in_screen_id)
+        if sign_in is None:
+            problem = "an undefined screen"
+        elif sign_in.purpose != ScreenPurpose.auth:
+            problem = f"a screen whose purpose is '{sign_in.purpose.value}', not 'auth'"
+        else:
+            continue
+        issues.append(
+            WireframeValidationIssue(
+                code="invalid_sign_in_screen",
+                message=(
+                    f"Actor '{actor.id}' signs in on '{actor.sign_in_screen_id}', "
+                    f"{problem}."
+                ),
+                entity_type="actor",
+                entity_id=actor.id,
+            )
+        )
+
+
+def _validate_screen_access(
+    issues: list[WireframeValidationIssue],
+    skeleton: WireframeSkeletonSpec,
+    navigation: NavigationModel,
+) -> None:
+    """Report screens whose public flag and allowed actors do not agree."""
+    for screen in skeleton.screens:
+        allowed_actor_ids = list(dict.fromkeys(screen.allowed_actor_ids))
+        for actor_id in allowed_actor_ids:
+            if actor_id not in navigation.actors:
+                issues.append(
+                    WireframeValidationIssue(
+                        code="unknown_actor",
+                        message=(
+                            f"Screen '{screen.id}' admits undefined actor '{actor_id}'."
+                        ),
+                        entity_type="screen",
+                        entity_id=screen.id,
+                    )
+                )
+
+        if screen.is_public:
+            # Anyone opens a public screen, so a list there says nothing and
+            # only invites reading it as a restriction.
+            if allowed_actor_ids:
+                issues.append(
+                    WireframeValidationIssue(
+                        code="public_screen_lists_actors",
+                        message=(
+                            f"Screen '{screen.id}' is public but lists allowed "
+                            "actors; anyone can open it."
+                        ),
+                        severity="warning",
+                        entity_type="screen",
+                        entity_id=screen.id,
+                    )
+                )
+            continue
+
+        if not allowed_actor_ids:
+            issues.append(
+                WireframeValidationIssue(
+                    code="missing_allowed_actors",
+                    message=(
+                        f"Screen '{screen.id}' requires signing in but allows no actor."
+                    ),
+                    entity_type="screen",
+                    entity_id=screen.id,
+                )
+            )
+        if screen.purpose == ScreenPurpose.auth:
+            # Access screens are where signing in happens, so they cannot
+            # require it.
+            issues.append(
+                WireframeValidationIssue(
+                    code="access_screen_not_public",
+                    message=(
+                        f"Access screen '{screen.id}' requires signing in; access "
+                        "screens must be public."
+                    ),
+                    entity_type="screen",
+                    entity_id=screen.id,
+                )
+            )
+        for actor_id in allowed_actor_ids:
+            actor = navigation.actors.get(actor_id)
+            if actor is not None and actor.sign_in_screen_id is None:
+                issues.append(
+                    WireframeValidationIssue(
+                        code="actor_without_account_on_private_screen",
+                        message=(
+                            f"Screen '{screen.id}' requires signing in but allows "
+                            f"actor '{actor_id}', who has no account."
+                        ),
+                        entity_type="screen",
+                        entity_id=screen.id,
+                    )
+                )
+
+
+def _validate_persistent_navigation(
+    issues: list[WireframeValidationIssue],
+    skeleton: WireframeSkeletonSpec,
+    navigation: NavigationModel,
+) -> None:
+    """Report persistent links to undefined screens or to other sections."""
+    for screen in skeleton.screens:
+        for field_name, target_ids in (
+            ("global_navigation", screen.global_navigation),
+            ("section_navigation", screen.section_navigation),
+        ):
+            for target_id in dict.fromkeys(target_ids):
+                target = navigation.screens.get(target_id)
+                if target is None:
+                    issues.append(
+                        WireframeValidationIssue(
+                            code="unknown_navigation_target",
+                            message=(
+                                f"Screen '{screen.id}' field '{field_name}' "
+                                f"references undefined screen '{target_id}'."
+                            ),
+                            entity_type="screen",
+                            entity_id=screen.id,
+                        )
+                    )
+                elif (
+                    field_name == "section_navigation"
+                    and target.section_id != screen.section_id
+                ):
+                    issues.append(
+                        WireframeValidationIssue(
+                            code="section_navigation_outside_section",
+                            message=(
+                                f"Screen '{screen.id}' lists '{target_id}' in its "
+                                f"section navigation, but '{target_id}' belongs "
+                                f"to section '{target.section_id}', not "
+                                f"'{screen.section_id}'."
+                            ),
+                            entity_type="screen",
+                            entity_id=screen.id,
+                        )
+                    )
 
 
 def _validate_flow_references(
@@ -234,6 +485,32 @@ def _validate_duplicate_flows(
             )
 
 
+def _validate_redundant_flows(
+    issues: list[WireframeValidationIssue], skeleton: WireframeSkeletonSpec
+) -> None:
+    """Report plain navigation flows that repeat a persistent link."""
+    screens = {screen.id: screen for screen in skeleton.screens}
+    for flow in skeleton.flows:
+        origin = screens.get(flow.from_screen)
+        # Selecting, acting or submitting can land on a screen that is also in the
+        # menu and still be a different interaction, so only plain navigation counts.
+        if origin is None or flow.trigger.value != "navigation":
+            continue
+        if flow.to_screen in {*origin.global_navigation, *origin.section_navigation}:
+            issues.append(
+                WireframeValidationIssue(
+                    code="redundant_flow",
+                    message=(
+                        f"Flow '{flow.id}' repeats the persistent navigation link "
+                        f"from '{flow.from_screen}' to '{flow.to_screen}'."
+                    ),
+                    severity="warning",
+                    entity_type="flow",
+                    entity_id=flow.id,
+                )
+            )
+
+
 def _validate_trace_inputs(
     issues: list[WireframeValidationIssue],
     trace_link_id: str,
@@ -284,35 +561,147 @@ def _validate_trace_inputs(
         )
 
 
+def _validate_journeys(
+    issues: list[WireframeValidationIssue],
+    skeleton: WireframeSkeletonSpec,
+    navigation: NavigationModel,
+    user_stories: Sequence[FormalUserStory],
+) -> None:
+    """Report journeys that cite undefined inputs or cannot be followed."""
+    journeys = skeleton.information_architecture.journeys
+    user_story_ids = {user_story.id for user_story in user_stories}
+    for journey in journeys:
+        known_actor = journey.actor_id in navigation.actors
+        if not known_actor:
+            issues.append(
+                WireframeValidationIssue(
+                    code="unknown_actor",
+                    message=(
+                        f"Journey '{journey.id}' is followed by undefined actor "
+                        f"'{journey.actor_id}'."
+                    ),
+                    entity_type="journey",
+                    entity_id=journey.id,
+                )
+            )
+
+        # Undefined stories and screens share one code, like dangling references.
+        unknown_references = [
+            f"user story '{story_id}', which is not present in the input"
+            for story_id in dict.fromkeys(journey.user_story_ids)
+            if story_id not in user_story_ids
+        ] + [
+            f"undefined screen '{step}'"
+            for step in dict.fromkeys(journey.steps)
+            if step not in navigation.screens
+        ]
+        for reference in unknown_references:
+            issues.append(
+                WireframeValidationIssue(
+                    code="unknown_journey_reference",
+                    message=f"Journey '{journey.id}' references {reference}.",
+                    entity_type="journey",
+                    entity_id=journey.id,
+                )
+            )
+
+        if known_actor:
+            for step in dict.fromkeys(journey.steps):
+                if step in navigation.screens and not navigation.can_open(
+                    journey.actor_id, step
+                ):
+                    issues.append(
+                        WireframeValidationIssue(
+                            code="journey_step_not_allowed",
+                            message=(
+                                f"Journey '{journey.id}' goes through screen "
+                                f"'{step}', which actor '{journey.actor_id}' "
+                                "cannot open."
+                            ),
+                            entity_type="journey",
+                            entity_id=journey.id,
+                        )
+                    )
+
+        for index in range(1, len(journey.steps)):
+            previous, step = journey.steps[index - 1], journey.steps[index]
+            if (
+                previous in navigation.screens
+                and step in navigation.screens
+                and not _steps_are_joined(navigation, journey.steps, index)
+            ):
+                issues.append(
+                    WireframeValidationIssue(
+                        code="broken_journey",
+                        message=(
+                            f"Journey '{journey.id}' has no link from step "
+                            f"'{previous}' to step '{step}'."
+                        ),
+                        entity_type="journey",
+                        entity_id=journey.id,
+                    )
+                )
+
+
+def _steps_are_joined(
+    navigation: NavigationModel, steps: Sequence[str], index: int
+) -> bool:
+    """Return whether a journey can go from the step before ``index`` to it."""
+    previous, step = steps[index - 1], steps[index]
+    if step == previous or step in navigation.links(previous):
+        return True
+
+    # A detour: the previous step links to a screen that requires signing in
+    # on this step.
+    if any(
+        step in navigation.sign_in_screens_for(target)
+        for target in navigation.links(previous)
+    ):
+        return True
+
+    # After signing in, the journey continues to the screen requested before
+    # the detour or, when the sign-in screen was opened directly, to the entry
+    # screen of an actor who signs in there.
+    if previous in navigation.sign_in_screen_ids:
+        if index >= 2:
+            if step in navigation.links(steps[index - 2]):
+                return True
+        # A journey that starts on the sign-in screen may also have requested
+        # the next step directly, for instance by its URL.
+        elif previous in navigation.sign_in_screens_for(step):
+            return True
+        return any(
+            actor.sign_in_screen_id == previous and actor.entry_screen_id == step
+            for actor in navigation.actors.values()
+        )
+    return False
+
+
 def _validate_screen_connectivity(
     issues: list[WireframeValidationIssue],
     skeleton: WireframeSkeletonSpec,
+    navigation: NavigationModel,
     traced_screen_ids: set[str],
-    mode: Mode,
 ) -> None:
     """Report screens without navigation or traceability coverage."""
-    # A screen is connected when it occurs at either end of at least one flow that
-    # reaches another screen. A self-loop refines the screen the user is already on,
-    # so it carries no navigation and cannot connect a screen on its own.
-    connected_screen_ids = {
-        screen_id
-        for flow in skeleton.flows
-        if flow.from_screen != flow.to_screen
-        for screen_id in (flow.from_screen, flow.to_screen)
-    }
-    # Structural quality gaps are advisory in drafts and blocking in strict validation.
-    quality_severity = "error" if mode == "strict" else "warning"
+    # A screen is reachable when an actor that can open it gets there from its
+    # entry or sign-in screen, through flows, persistent navigation and sign-in
+    # detours. A self-loop goes nowhere, so it cannot make a screen reachable.
+    reachable_screen_ids = navigation.reachable()
 
     for screen in skeleton.screens:
         # Evaluate navigation coverage and requirement/user-story traceability separately.
-        # Every screen must be origin or destination of at least one flow,
-        # and every screen must be traced to at least one requirement or user story.
-        if screen.id not in connected_screen_ids:
+        # Every screen must be reachable by some actor, and every screen must be
+        # traced to at least one requirement, user story or feedback request.
+        if screen.id not in reachable_screen_ids:
             issues.append(
                 WireframeValidationIssue(
-                    code="orphan_screen",
-                    message=f"Screen '{screen.id}' has no flow to or from another screen.",
-                    severity=quality_severity,
+                    code="unreachable_screen",
+                    message=(
+                        f"Screen '{screen.id}' cannot be reached from the entry "
+                        "screen of any actor that can open it."
+                    ),
+                    severity="warning",
                     entity_type="screen",
                     entity_id=screen.id,
                 )
@@ -322,7 +711,7 @@ def _validate_screen_connectivity(
                 WireframeValidationIssue(
                     code="untraced_screen",
                     message=f"Screen '{screen.id}' has no trace link.",
-                    severity=quality_severity,
+                    severity="warning",
                     entity_type="screen",
                     entity_id=screen.id,
                 )

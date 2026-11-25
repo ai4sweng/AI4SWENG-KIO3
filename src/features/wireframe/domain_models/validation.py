@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from typing import Literal
 
-Mode = Literal["draft", "strict"]
 Severity = Literal["error", "warning"]
 
 

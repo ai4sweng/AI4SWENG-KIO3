@@ -15,9 +15,13 @@ from src.features.wireframe.domain_models.judgement import (
     WireframeJudgement,
 )
 from src.features.wireframe.domain_models.wireframe import (
+    Actor,
+    InformationArchitecture,
     NavigationFlowBase,
+    Section,
     TraceInputRef,
     UIScreenBase,
+    UserJourney,
     WireframeTraceLink,
 )
 from src.features.wireframe.models import Wireframe
@@ -74,6 +78,8 @@ def make_skeleton() -> WireframeSkeletonSpec:
         description="Lists the products.",
         route="/catalog",
         purpose="search",
+        section_id="SEC-1",
+        is_public=True,
     )
     detail = UIScreenBase(
         id="SCR-002",
@@ -81,6 +87,28 @@ def make_skeleton() -> WireframeSkeletonSpec:
         description="Shows one product.",
         route="/products/:id",
         purpose="detail",
+        section_id="SEC-1",
+        is_public=True,
+    )
+    architecture = InformationArchitecture(
+        actors=[
+            Actor(
+                id="ACT-1",
+                name="Customer",
+                description="Browses the catalog without an account.",
+                entry_screen_id=catalog.id,
+            )
+        ],
+        sections=[Section(id="SEC-1", name="Catalog", description="Products on sale.")],
+        journeys=[
+            UserJourney(
+                id="JRN-1",
+                name="Find a product",
+                actor_id="ACT-1",
+                user_story_ids=[str(USER_STORY_ID)],
+                steps=[catalog.id, detail.id],
+            )
+        ],
     )
     sources = [
         TraceInputRef(
@@ -92,6 +120,7 @@ def make_skeleton() -> WireframeSkeletonSpec:
     ]
     return WireframeSkeletonSpec(
         app_name="Shop",
+        information_architecture=architecture,
         screens=[catalog, detail],
         flows=[
             NavigationFlowBase(
@@ -116,6 +145,250 @@ def make_skeleton() -> WireframeSkeletonSpec:
             WireframeTraceLink(
                 id="WTRACE-002", from_input=sources, to_screen=detail.id
             ),
+        ],
+    )
+
+
+class Shop:
+    """Identifiers in ``make_shop_skeleton``."""
+
+    VISITOR = "ACT-1"
+    CUSTOMER = "ACT-2"
+    CATALOG_SECTION = "SEC-1"
+    PURCHASE_SECTION = "SEC-2"
+    ACCOUNT_SECTION = "SEC-3"
+    ACCESS_SECTION = "SEC-4"
+    CATALOG = "SCR-001"
+    PRODUCT = "SCR-002"
+    CART = "SCR-003"
+    CHECKOUT = "SCR-004"
+    ACCOUNT = "SCR-005"
+    ORDERS = "SCR-006"
+    SIGN_IN = "SCR-007"
+    REGISTER = "SCR-008"
+    BUY_STORY = "1"
+    ORDERS_STORY = "2"
+
+
+def make_architecture_screen(
+    screen_id: str,
+    name: str,
+    purpose: str,
+    section_id: str,
+    allowed_actor_ids: list[str] | None,
+    global_navigation: list[str] | None = None,
+    section_navigation: list[str] | None = None,
+) -> UIScreenBase:
+    """A screen whose route follows from its name, public when no actor is given."""
+    return UIScreenBase(
+        id=screen_id,
+        name=name,
+        description=f"The {name.lower()} screen.",
+        route="/" + name.lower().replace(" ", "-"),
+        purpose=purpose,
+        section_id=section_id,
+        is_public=allowed_actor_ids is None,
+        allowed_actor_ids=allowed_actor_ids or [],
+        global_navigation=global_navigation or [],
+        section_navigation=section_navigation or [],
+    )
+
+
+def make_shop_skeleton() -> WireframeSkeletonSpec:
+    """A shop that visitors browse and customers buy from once signed in.
+
+    The header links to the catalog, the cart and the account. The checkout is
+    closed: it only lets the customer go back to the catalog. Every screen is
+    traced to ``REQUIREMENT_REF``.
+    """
+    s = Shop
+    public = None
+    header = [s.CATALOG, s.CART, s.ACCOUNT]
+    screen = make_architecture_screen
+    screens = [
+        screen(s.CATALOG, "Catalog", "search", s.CATALOG_SECTION, public, header),
+        screen(s.PRODUCT, "Product", "detail", s.CATALOG_SECTION, public, header),
+        screen(s.CART, "Cart", "workspace", s.PURCHASE_SECTION, public, header),
+        screen(
+            s.CHECKOUT,
+            "Checkout",
+            "process",
+            s.PURCHASE_SECTION,
+            [s.CUSTOMER],
+            [s.CATALOG],
+        ),
+        screen(
+            s.ACCOUNT,
+            "Account",
+            "profile",
+            s.ACCOUNT_SECTION,
+            [s.CUSTOMER],
+            header,
+            [s.ORDERS],
+        ),
+        screen(
+            s.ORDERS,
+            "Orders",
+            "dashboard",
+            s.ACCOUNT_SECTION,
+            [s.CUSTOMER],
+            header,
+            [s.ACCOUNT],
+        ),
+        screen(s.SIGN_IN, "Sign in", "auth", s.ACCESS_SECTION, public),
+        screen(s.REGISTER, "Register", "auth", s.ACCESS_SECTION, public),
+    ]
+
+    def flow(flow_id: str, source: str, target: str, trigger: str, label: str):
+        return NavigationFlowBase(
+            id=flow_id,
+            from_screen=source,
+            to_screen=target,
+            trigger=trigger,
+            trigger_label=label,
+        )
+
+    architecture = InformationArchitecture(
+        actors=[
+            Actor(
+                id=s.VISITOR,
+                name="Visitor",
+                description="Browses the catalog without an account.",
+                entry_screen_id=s.CATALOG,
+            ),
+            Actor(
+                id=s.CUSTOMER,
+                name="Customer",
+                description="Buys products and follows their orders.",
+                entry_screen_id=s.CATALOG,
+                sign_in_screen_id=s.SIGN_IN,
+            ),
+        ],
+        sections=[
+            Section(id=s.CATALOG_SECTION, name="Catalog", description="Products."),
+            Section(id=s.PURCHASE_SECTION, name="Purchase", description="Buying."),
+            Section(id=s.ACCOUNT_SECTION, name="Account", description="Orders."),
+            Section(id=s.ACCESS_SECTION, name="Access", description="Sign in."),
+        ],
+        journeys=[
+            # The customer may not be signed in yet, so the journey goes through
+            # the sign-in detour on its way to the checkout.
+            UserJourney(
+                id="JRN-1",
+                name="Buy a product",
+                actor_id=s.CUSTOMER,
+                user_story_ids=[s.BUY_STORY],
+                steps=[s.CATALOG, s.PRODUCT, s.CART, s.SIGN_IN, s.CHECKOUT],
+            ),
+            UserJourney(
+                id="JRN-2",
+                name="Follow my orders",
+                actor_id=s.CUSTOMER,
+                user_story_ids=[s.ORDERS_STORY],
+                steps=[s.CATALOG, s.ACCOUNT, s.ORDERS],
+            ),
+        ],
+    )
+    trace_source = [
+        TraceInputRef(
+            id=REQUIREMENT_REF, input_type="requirement", relation="satisfies"
+        )
+    ]
+    return WireframeSkeletonSpec(
+        app_name="Shop",
+        information_architecture=architecture,
+        screens=screens,
+        flows=[
+            flow("FLOW-001", s.CATALOG, s.PRODUCT, "selection", "Open product"),
+            flow("FLOW-002", s.PRODUCT, s.CART, "action", "Add to cart"),
+            flow("FLOW-003", s.CART, s.CHECKOUT, "navigation", "Proceed to checkout"),
+            flow("FLOW-004", s.SIGN_IN, s.REGISTER, "navigation", "Create an account"),
+            flow("FLOW-005", s.REGISTER, s.SIGN_IN, "navigation", "Back to sign in"),
+        ],
+        trace_links=[
+            WireframeTraceLink(
+                id=f"WTRACE-{index:03d}", from_input=trace_source, to_screen=screen.id
+            )
+            for index, screen in enumerate(screens, start=1)
+        ],
+    )
+
+
+class Clinic:
+    """Identifiers in ``make_private_skeleton``."""
+
+    DOCTOR = "ACT-1"
+    WORK_SECTION = "SEC-1"
+    ACCESS_SECTION = "SEC-2"
+    SIGN_IN = "SCR-001"
+    SCHEDULE = "SCR-002"
+    PATIENT = "SCR-003"
+    SCHEDULE_STORY = "1"
+
+
+def make_private_skeleton() -> WireframeSkeletonSpec:
+    """A private application: every screen but the sign-in requires an account."""
+    c = Clinic
+    screen = make_architecture_screen
+    screens = [
+        screen(c.SIGN_IN, "Sign in", "auth", c.ACCESS_SECTION, None),
+        screen(c.SCHEDULE, "Schedule", "dashboard", c.WORK_SECTION, [c.DOCTOR]),
+        screen(c.PATIENT, "Patient", "detail", c.WORK_SECTION, [c.DOCTOR]),
+    ]
+    trace_source = [
+        TraceInputRef(
+            id=REQUIREMENT_REF, input_type="requirement", relation="satisfies"
+        )
+    ]
+    return WireframeSkeletonSpec(
+        app_name="Clinic",
+        information_architecture=InformationArchitecture(
+            actors=[
+                Actor(
+                    id=c.DOCTOR,
+                    name="Doctor",
+                    description="Sees the patients of the day.",
+                    entry_screen_id=c.SCHEDULE,
+                    sign_in_screen_id=c.SIGN_IN,
+                )
+            ],
+            sections=[
+                Section(id=c.WORK_SECTION, name="Work", description="Daily work."),
+                Section(id=c.ACCESS_SECTION, name="Access", description="Sign in."),
+            ],
+            journeys=[
+                # Opening the sign-in screen leads to the doctor's entry screen.
+                UserJourney(
+                    id="JRN-1",
+                    name="See a patient of the day",
+                    actor_id=c.DOCTOR,
+                    user_story_ids=[c.SCHEDULE_STORY],
+                    steps=[c.SIGN_IN, c.SCHEDULE, c.PATIENT],
+                )
+            ],
+        ),
+        screens=screens,
+        flows=[
+            NavigationFlowBase(
+                id="FLOW-001",
+                from_screen=c.SCHEDULE,
+                to_screen=c.PATIENT,
+                trigger="selection",
+                trigger_label="Open patient",
+            ),
+            NavigationFlowBase(
+                id="FLOW-002",
+                from_screen=c.PATIENT,
+                to_screen=c.SCHEDULE,
+                trigger="navigation",
+                trigger_label="Back to schedule",
+            ),
+        ],
+        trace_links=[
+            WireframeTraceLink(
+                id=f"WTRACE-{index:03d}", from_input=trace_source, to_screen=screen.id
+            )
+            for index, screen in enumerate(screens, start=1)
         ],
     )
 

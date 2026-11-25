@@ -7,6 +7,7 @@ from pydantic import Field
 from src.features.wireframe.domain_models.common import VERSION_PATTERN, StrictModel
 from src.features.wireframe.domain_models.feedback import FeedbackRequest
 from src.features.wireframe.domain_models.wireframe import (
+    InformationArchitecture,
     UIScreenBase,
     NavigationFlowBase,
     WireframeTraceLink,
@@ -37,7 +38,16 @@ class WireframeSkeletonSpec(StrictModel):
     ]
     description: str = Field(
         default="",
-        description="Brief scope covered by the generated wireframe.",
+        description=(
+            "Purpose and scope of the application: what it is for and what this "
+            "wireframe covers."
+        ),
+    )
+    # Declared before the screens so the model settles who uses the application
+    # and how it is organised before it writes the screens that refer to it.
+    information_architecture: InformationArchitecture = Field(
+        default_factory=InformationArchitecture,
+        description="Actors, sections and user journeys of the application.",
     )
     screens: list[UIScreenBase] = Field(
         default_factory=list,

@@ -15,6 +15,8 @@ def _screen(
         description="A screen.",
         route=f"/{screen_id.lower()}",
         purpose=purpose,
+        section_id="SEC-1",
+        is_public=True,
     )
 
 

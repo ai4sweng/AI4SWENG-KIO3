@@ -21,6 +21,8 @@ def make_context():
         description="Project work area.",
         route="/projects/:id",
         purpose="workspace",
+        section_id="SEC-1",
+        is_public=True,
     )
     skeleton = WireframeSkeletonSpec(app_name="Test application", screens=[screen])
     requirements = [

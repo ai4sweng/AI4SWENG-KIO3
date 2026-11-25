@@ -38,6 +38,8 @@ def make_context():
         description="Login screen.",
         route="/",
         purpose="home",
+        section_id="SEC-1",
+        is_public=True,
         capabilities=[
             {
                 "type": "submit",
@@ -58,6 +60,8 @@ def make_context():
         description="Account overview.",
         route="/dashboard",
         purpose="dashboard",
+        section_id="SEC-1",
+        is_public=True,
     )
     flow = NavigationFlowBase(
         id="FLOW-001",

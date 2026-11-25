@@ -23,6 +23,8 @@ def _diagram():
                 description="Entry screen.",
                 route="/login",
                 purpose="auth",
+                section_id="SEC-1",
+                is_public=True,
             ),
             UIScreenBase(
                 id="SCR-002",
@@ -30,6 +32,8 @@ def _diagram():
                 description="Landing screen.",
                 route="/",
                 purpose="home",
+                section_id="SEC-1",
+                is_public=True,
             ),
         ],
         flows=[

@@ -13,7 +13,10 @@ from src.features.wireframe.domain_models.judgement import (
 from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.wireframe import (
+    Actor,
+    InformationArchitecture,
     NavigationFlowBase,
+    Section,
     TraceInputRef,
     UIScreenBase,
     WireframeTraceLink,
@@ -37,6 +40,8 @@ def make_screen(identifier: str, route: str) -> UIScreenBase:
         description="A test screen.",
         route=route,
         purpose="home",
+        section_id="SEC-1",
+        is_public=True,
     )
 
 
@@ -77,6 +82,21 @@ def make_trace(
     )
 
 
+def make_architecture() -> InformationArchitecture:
+    """One actor without an account entering through SCR-001, in one section."""
+    return InformationArchitecture(
+        actors=[
+            Actor(
+                id="ACT-1",
+                name="Visitor",
+                description="Uses the application without an account.",
+                entry_screen_id="SCR-001",
+            )
+        ],
+        sections=[Section(id="SEC-1", name="Main", description="Every screen.")],
+    )
+
+
 def make_inputs() -> tuple[list[FormalRequirement], list[FormalUserStory]]:
     return (
         [
@@ -94,12 +114,13 @@ def validate(
     screens: list[UIScreenBase],
     flows: list[NavigationFlowBase] | None = None,
     trace_links: list[WireframeTraceLink] | None = None,
-    mode: str = "draft",
     feedback_request_ids: tuple[str, ...] = (),
+    architecture: InformationArchitecture | None = None,
 ):
     requirements, user_stories = make_inputs()
     skeleton = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=architecture or make_architecture(),
         screens=screens,
         flows=flows or [],
         trace_links=trace_links or [],
@@ -108,7 +129,6 @@ def validate(
         skeleton,
         requirements,
         user_stories,
-        mode=mode,
         feedback_request_ids=feedback_request_ids,
     )
 
@@ -195,6 +215,8 @@ def test_screen_capabilities_and_feedback_are_preserved_in_the_skeleton():
         description="Project task management.",
         route="/tasks",
         purpose="workspace",
+        section_id="SEC-1",
+        is_public=True,
         capabilities=[
             {
                 "type": "search",
@@ -365,21 +387,26 @@ def test_a_feedback_request_cited_as_a_requirement_is_mislabeled():
     assert "unknown_trace_input" not in issue_codes(issues)
 
 
-def test_self_loop_alone_does_not_connect_a_screen():
+def test_self_loop_alone_does_not_make_a_screen_reachable():
     # A self-loop refines the current screen, so it never provides navigation.
     home = make_screen("SCR-001", "/")
+    detail = make_screen("SCR-002", "/detail")
 
     issues = validate(
-        [home],
+        [home, detail],
         [
             make_flow(
-                "FLOW-001", home.id, home.id, trigger="action", trigger_label="Refresh"
+                "FLOW-001",
+                detail.id,
+                detail.id,
+                trigger="action",
+                trigger_label="Refresh",
             )
         ],
-        [make_trace("WTRACE-001", home.id)],
+        [make_trace("WTRACE-001", home.id), make_trace("WTRACE-002", detail.id)],
     )
 
-    assert issue_codes(issues) == {"orphan_screen"}
+    assert issue_codes(issues) == {"unreachable_screen"}
 
 
 def test_self_loop_is_valid_alongside_a_flow_to_another_screen():
@@ -406,15 +433,14 @@ def test_self_loop_is_valid_alongside_a_flow_to_another_screen():
     assert issues == []
 
 
-def test_quality_issues_are_warnings_in_draft_and_errors_in_strict():
+def test_coverage_gaps_are_warnings():
     home = make_screen("SCR-001", "/")
+    detail = make_screen("SCR-002", "/detail")
 
-    draft_issues = validate([home])
-    strict_issues = validate([home], mode="strict")
+    issues = validate([home, detail])
 
-    assert issue_codes(draft_issues) == {"orphan_screen", "untraced_screen"}
-    assert all(issue.severity == "warning" for issue in draft_issues)
-    assert all(issue.severity == "error" for issue in strict_issues)
+    assert issue_codes(issues) == {"unreachable_screen", "untraced_screen"}
+    assert all(issue.severity == "warning" for issue in issues)
 
 
 def test_interactive_flows_require_labels_but_system_flows_do_not():
@@ -443,6 +469,7 @@ def test_handler_returns_skeleton_and_validation_issues(monkeypatch):
     detail = make_screen("SCR-002", "/details")
     skeleton = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=make_architecture(),
         screens=[home, detail],
         flows=[make_flow("FLOW-001", home.id, detail.id)],
         trace_links=[
@@ -474,6 +501,7 @@ def test_handler_judges_a_skeleton_without_structural_errors(monkeypatch):
     detail = make_screen("SCR-002", "/details")
     skeleton = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=make_architecture(),
         screens=[home, detail],
         flows=[make_flow("FLOW-001", home.id, detail.id)],
         trace_links=[
@@ -502,6 +530,7 @@ def test_handler_skips_judgement_when_structural_errors_remain(monkeypatch):
     home = make_screen("SCR-001", "/")
     skeleton = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=make_architecture(),
         screens=[home],
         flows=[make_flow("FLOW-001", home.id, "SCR-404")],
         trace_links=[make_trace("WTRACE-001", home.id)],
@@ -532,6 +561,7 @@ def test_handler_accepts_two_improving_refinement_rounds(monkeypatch):
     detail = make_screen("SCR-002", "/details")
     initial = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=make_architecture(),
         screens=[home, detail],
         flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
         trace_links=[make_trace("WTRACE-001", home.id)],
@@ -572,6 +602,7 @@ def test_handler_retains_candidate_when_refinement_does_not_improve(monkeypatch)
     detail = make_screen("SCR-002", "/details")
     initial = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=make_architecture(),
         screens=[home, detail],
         flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
         trace_links=[
@@ -602,6 +633,7 @@ def test_handler_retains_candidate_when_refinement_fails(monkeypatch):
     detail = make_screen("SCR-002", "/details")
     initial = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=make_architecture(),
         screens=[home, detail],
         flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
         trace_links=[
@@ -632,6 +664,7 @@ def test_handler_retries_after_a_non_improving_refinement(monkeypatch):
     detail = make_screen("SCR-002", "/details")
     initial = WireframeSkeletonSpec(
         app_name="Test application",
+        information_architecture=make_architecture(),
         screens=[home, detail],
         flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
         trace_links=[
@@ -677,7 +710,7 @@ def test_refinement_prompt_contains_context_and_generation_prompt_uses_trace_inp
     generation_prompt = build_skeleton_prompt(requirements, user_stories, [])
 
     assert '"app_name": "Test application"' in refinement_prompt
-    assert "orphan_screen" in refinement_prompt
+    assert "unreachable_screen" in refinement_prompt
     assert "REQ-001" in refinement_prompt
     assert "US-001" in refinement_prompt
     assert "WireframeSkeletonSpec" in refinement_prompt

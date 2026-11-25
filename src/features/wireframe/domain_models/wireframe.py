@@ -1,3 +1,5 @@
+"""Parts of the wireframe skeleton: architecture, screens, flows and traces."""
+
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -16,6 +18,9 @@ from src.features.wireframe.domain_models.user_stories import UserStoryId
 SCR_ID_PATTERN = r"^SCR-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
 FLOW_ID_PATTERN = r"^FLOW-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
 WTRACE_ID_PATTERN = r"^WTRACE-([A-Z0-9-]{1,20}-)?[0-9]{1,}$"
+ACT_ID_PATTERN = r"^ACT-[0-9]{1,}$"
+SEC_ID_PATTERN = r"^SEC-[0-9]{1,}$"
+JRN_ID_PATTERN = r"^JRN-[0-9]{1,}$"
 
 # -------------------------
 # ID / Ref Types
@@ -42,6 +47,30 @@ WireframeTraceId = Annotated[
     Field(
         pattern=WTRACE_ID_PATTERN,
         description="Unique requirement-to-screen trace identifier.",
+    ),
+]
+
+ActorId = Annotated[
+    str,
+    Field(
+        pattern=ACT_ID_PATTERN,
+        description="Unique actor identifier, such as ACT-1.",
+    ),
+]
+
+SectionId = Annotated[
+    str,
+    Field(
+        pattern=SEC_ID_PATTERN,
+        description="Unique section identifier, such as SEC-1.",
+    ),
+]
+
+JourneyId = Annotated[
+    str,
+    Field(
+        pattern=JRN_ID_PATTERN,
+        description="Unique user journey identifier, such as JRN-1.",
     ),
 ]
 
@@ -134,6 +163,136 @@ class ScreenFeedback(StrictModel):
     description: Annotated[str, Field(min_length=1)]
 
 
+class TraceInputRef(StrictModel):
+    """
+    A single requirement, user story or feedback request justifying a
+    'WireframeTraceLink', with its own relation, rationale, and evidence.
+    """
+
+    id: RequirementRef | UserStoryId | FeedbackRequestId
+    input_type: Literal["requirement", "user_story", "feedback"] = Field(
+        description=(
+            "Whether 'id' refers to a requirement, a user story, or a request "
+            "extracted from user feedback (FB-1, FB-2...)."
+        )
+    )
+    relation: WireframeTraceRelation
+    explanation: str = Field(default="", description="Rationale for the trace link.")
+    evidence: list[EvidenceLink] = Field(
+        default_factory=list,
+        description="Optional evidence supporting the trace relation.",
+    )
+
+
+class Actor(StrictModel):
+    """
+    Someone who uses the application, such as a visitor, a customer or an
+    administrator, with the screen they start from and, when they have an
+    account, the screen where they sign in.
+    """
+
+    id: ActorId
+    name: Annotated[
+        str,
+        Field(min_length=1, max_length=60, description="Actor name, such as Customer."),
+    ]
+    description: Annotated[
+        str,
+        Field(
+            min_length=1,
+            description="Who the actor is and what they use the application for.",
+        ),
+    ]
+    entry_screen_id: ScreenId = Field(
+        description=(
+            "Screen the actor starts from once inside the application, after "
+            "signing in if they have an account."
+        )
+    )
+    sign_in_screen_id: ScreenId | None = Field(
+        default=None,
+        description=(
+            "Screen where the actor signs in; null for an actor without an "
+            "account, such as a visitor."
+        ),
+    )
+
+
+class Section(StrictModel):
+    """
+    Functional group of screens, such as Catalog, Account or Administration.
+    Sections are flat, and each screen joins one through its 'section_id'.
+    Sign-in, registration and other access screens form a section of their own.
+    """
+
+    id: SectionId
+    name: Annotated[
+        str,
+        Field(min_length=1, max_length=60, description="Section name."),
+    ]
+    description: Annotated[
+        str,
+        Field(min_length=1, description="What the section groups."),
+    ]
+
+
+class UserJourney(StrictModel):
+    """
+    End-to-end task an actor carries out across several screens, from where
+    they start to where they reach their goal, such as finding a product and
+    buying it. It usually completes several related user stories.
+    """
+
+    id: JourneyId
+    name: Annotated[
+        str,
+        Field(
+            min_length=1,
+            max_length=60,
+            description="Journey name, such as Buy a product.",
+        ),
+    ]
+    actor_id: ActorId = Field(description="Actor who follows this journey.")
+    user_story_ids: list[UserStoryId] = Field(
+        default_factory=list,
+        description="User stories this journey completes.",
+    )
+    steps: list[ScreenId] = Field(
+        min_length=2,
+        description=(
+            "Screens the actor goes through, in order, from where the journey "
+            "starts to where it ends."
+        ),
+    )
+
+
+# -------------------------
+# Main Models
+# -------------------------
+# The parts of 'WireframeSkeletonSpec', in the order the skeleton lists them.
+
+
+class InformationArchitecture(StrictModel):
+    """
+    Who uses the application, how its screens are grouped and which journeys
+    the actors follow through them. It is decided before the screens, which
+    refer to it.
+    """
+
+    actors: list[Actor] = Field(
+        default_factory=list,
+        description="Actors who use the application.",
+    )
+    sections: list[Section] = Field(
+        default_factory=list,
+        description="Sections that group the screens.",
+    )
+    journeys: list[UserJourney] = Field(
+        default_factory=list,
+        description="User journeys through the screens.",
+    )
+
+
 class UIScreenBase(StrictModel):
     """
     Fields shared between the skeleton and final screen representations.
@@ -162,6 +321,38 @@ class UIScreenBase(StrictModel):
         default_factory=list,
         description="Feedback states presented by this screen.",
     )
+    section_id: SectionId = Field(description="Section this screen belongs to.")
+    is_public: bool = Field(
+        description=(
+            "Whether anyone can open this screen without signing in, such as a "
+            "catalog, a sign-in or a registration screen."
+        )
+    )
+    allowed_actor_ids: list[ActorId] = Field(
+        default_factory=list,
+        description=(
+            "Actors who can open this screen once signed in: required when the "
+            "screen is not public, and empty when it is. A link that leads to a "
+            "sign-in screen only because a screen is not public follows from this "
+            "field, so it is not written as a flow."
+        ),
+    )
+    global_navigation: list[ScreenId] = Field(
+        default_factory=list,
+        description=(
+            "Screens reachable from this screen's persistent header or main menu, "
+            "such as home, cart or account. A screen that hides part of that "
+            "navigation, such as a checkout step, lists only what it keeps. These "
+            "links are not written as flows."
+        ),
+    )
+    section_navigation: list[ScreenId] = Field(
+        default_factory=list,
+        description=(
+            "Screens of this screen's own section reachable through its tabs or "
+            "local menu. These links are not written as flows."
+        ),
+    )
 
 
 class NavigationFlowBase(StrictModel):
@@ -180,27 +371,6 @@ class NavigationFlowBase(StrictModel):
     is_primary: bool = Field(
         default=True,
         description="Whether the renderer shows this as a primary flow.",
-    )
-
-
-class TraceInputRef(StrictModel):
-    """
-    A single requirement, user story or feedback request justifying a
-    'WireframeTraceLink', with its own relation, rationale, and evidence.
-    """
-
-    id: RequirementRef | UserStoryId | FeedbackRequestId
-    input_type: Literal["requirement", "user_story", "feedback"] = Field(
-        description=(
-            "Whether 'id' refers to a requirement, a user story, or a request "
-            "extracted from user feedback (FB-1, FB-2...)."
-        )
-    )
-    relation: WireframeTraceRelation
-    explanation: str = Field(default="", description="Rationale for the trace link.")
-    evidence: list[EvidenceLink] = Field(
-        default_factory=list,
-        description="Optional evidence supporting the trace relation.",
     )
 
 
