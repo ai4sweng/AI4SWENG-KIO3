@@ -53,6 +53,7 @@ Analyse the provided requirements and user stories.
 
 Identify:
 
+* the purpose and scope of the application
 * actors and user roles
 * user goals
 * functional capabilities
@@ -82,11 +83,10 @@ structure.
 
 Determine:
 
-* the main sections of the application
-* functional groupings
-* hierarchical relationships between sections
+* the actors who use the application, the screen each one starts from
+  once inside it and, for actors with an account, where they sign in
+* the main sections of the application, each grouping related screens
 * important hubs or overview areas
-* the primary entry point
 * functionality that should be globally accessible
 * relationships between related areas of the application
 
@@ -107,6 +107,8 @@ For each screen, determine:
 
 * its purpose
 * its role within the information architecture
+* the section it belongs to
+* whether it is public or which actors can open it once signed in
 * the functionality it provides
 * relevant entry points
 * relevant destinations
@@ -143,14 +145,18 @@ Connect the screens according to the actions users can perform.
 
 Consider all relevant forms of navigation:
 
-* primary/global navigation
-* local/section navigation
+* global navigation, such as a persistent header or main menu
+* local navigation within a section, such as tabs
 * contextual navigation
 * forward navigation
 * return navigation
 * cross-links between related areas
 * entry points
 * exit points
+
+Record global and local navigation on each screen that shows it, not as
+flows. Use flows for the rest: the links, actions, selections and
+submissions that belong to a particular screen.
 
 The result must represent a **navigation graph**, not a linear sequence
 of user stories.
@@ -184,6 +190,16 @@ For each user story:
 
 A user story may use screens that are also used by other user stories.
 
+Then group these paths into user journeys: the end-to-end tasks each
+actor carries out, from where they start to where they reach their goal.
+A journey goes through several screens and usually completes several
+related user stories, such as finding an item, reviewing it and acquiring
+it. A journey cites only the user stories its own steps carry out, and a
+user story may take part in more than one journey. A task carried out
+within a single screen is not a journey of its own. User stories about
+qualities such as performance, availability or security describe no
+path, so they take part in no journey.
+
 Do not create separate screens merely because different user stories
 describe the same underlying functionality.
 
@@ -200,7 +216,6 @@ only when it represents a meaningful application context.
 Examples may include:
 
 * meaningful empty states
-* authentication gates
 * important confirmation steps
 * blocking validation or error states
 * recovery flows
@@ -213,16 +228,22 @@ change the user's context.
 
 ## Phase 7 — Authentication and access control
 
-Derive authentication boundaries from the provided requirements.
+Derive access from the provided requirements.
 
-If functionality is explicitly available to anonymous, guest, or visitor
-actors, it must remain reachable without unnecessary authentication.
+A screen is public when the requirements state or imply that its
+functionality is available without an account, or when users would
+reasonably expect it to be in this kind of application. Access screens
+such as sign-in or registration are always public. Any other screen
+requires signing in and lists the actors who can open it. When in doubt,
+prefer requiring signing in.
 
-If functionality explicitly requires authentication, place the
-authentication gate before that functionality.
+When the application offers public functionality beyond its access
+screens, include an actor without an account, such as a visitor, for the
+people who use it without signing in.
 
-Do not assume that authentication must occur before the entire
-application unless the requirements imply this.
+Link to destinations, not to the sign-in screen that may come before
+them, in flows and in persistent navigation: going through sign-in, and
+continuing afterwards, follow from the access of each screen.
 
 ---
 
@@ -237,10 +258,13 @@ Check that:
 
 2. Every requirement with a screen-level impact is represented.
 
-3. Every user story has a valid path from an appropriate entry point to
-   its goal.
+3. Every user story that describes a path is supported by the
+   navigation, and every user journey can be followed through it.
+   Each journey is a distinct task: journeys do not repeat one another,
+   and each one cites only the user stories its steps carry out.
 
-4. Every required screen is reachable from an entry point.
+4. Every screen is reachable from the entry screen of an actor who can
+   open it, and every actor starts from a screen it can open.
 
 5. Screens are not unnecessarily duplicated.
 
@@ -250,13 +274,16 @@ Check that:
 
 8. Navigation is not incorrectly represented as a single forward funnel.
 
-9. Authentication gates do not restrict functionality that the
-   requirements make available to anonymous users.
+9. Access matches the requirements: functionality available without an
+   account is public, and the rest requires signing in.
 
-10. The resulting architecture does not introduce unsupported
+10. Global and local navigation are recorded on the screens and not
+    repeated as flows.
+
+11. The resulting architecture does not introduce unsupported
     functionality.
 
-11. The screen purposes and interaction types are consistent with the
+12. The screen purposes and interaction types are consistent with the
     output schema.
 
 If validation reveals a problem, revise the architecture before producing
