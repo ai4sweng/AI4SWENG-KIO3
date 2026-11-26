@@ -69,6 +69,7 @@ def validate_skeleton_integrity(
     # and persistent navigation each screen declares.
     navigation = NavigationModel(skeleton)
     _validate_sections(issues, skeleton)
+    _validate_entry(issues, skeleton, navigation)
     _validate_actors(issues, skeleton, navigation)
     _validate_screen_access(issues, skeleton, navigation)
     _validate_persistent_navigation(issues, skeleton, navigation)
@@ -130,7 +131,7 @@ def validate_skeleton_integrity(
     # describe no path.
     _validate_journeys(issues, skeleton, navigation, user_stories)
 
-    # Report unreachable or untraced screens as quality findings.
+    # Report screens no actor reaches or no input justifies.
     _validate_screen_connectivity(issues, skeleton, navigation, traced_screen_ids)
     return issues
 
@@ -220,74 +221,115 @@ def _validate_sections(
             )
 
 
+def _validate_entry(
+    issues: list[WireframeValidationIssue],
+    skeleton: WireframeSkeletonSpec,
+    navigation: NavigationModel,
+) -> None:
+    """Report an application entry screen that is missing or not public."""
+    entry_screen_id = skeleton.information_architecture.entry_screen_id
+    entry = navigation.screens.get(entry_screen_id) if entry_screen_id else None
+    if entry is None:
+        issues.append(
+            WireframeValidationIssue(
+                code="unknown_entry_screen",
+                message=(
+                    "The application has no entry screen."
+                    if entry_screen_id is None
+                    else "The application enters through undefined screen "
+                    f"'{entry_screen_id}'."
+                ),
+                entity_type="information_architecture",
+            )
+        )
+    elif not entry.is_public:
+        # Whoever arrives has not signed in yet, so the entry opens for anyone.
+        issues.append(
+            WireframeValidationIssue(
+                code="entry_not_public",
+                message=(
+                    f"The application enters through '{entry.id}', which requires "
+                    "signing in; the entry screen must be public."
+                ),
+                entity_type="screen",
+                entity_id=entry.id,
+            )
+        )
+
+
 def _validate_actors(
     issues: list[WireframeValidationIssue],
     skeleton: WireframeSkeletonSpec,
     navigation: NavigationModel,
 ) -> None:
-    """Report entry and sign-in screens that do not work for their actor."""
-    for actor in skeleton.information_architecture.actors:
-        entry = navigation.screens.get(actor.entry_screen_id)
-        if entry is None:
-            issues.append(
-                WireframeValidationIssue(
-                    code="unknown_entry_screen",
-                    message=(
-                        f"Actor '{actor.id}' enters through undefined screen "
-                        f"'{actor.entry_screen_id}'."
-                    ),
-                    entity_type="actor",
-                    entity_id=actor.id,
-                )
-            )
-        elif entry.purpose == ScreenPurpose.auth:
-            # With the sign-in rule this would loop: whoever signs in continues
-            # to the entry screen, which would be the sign-in screen again.
-            issues.append(
-                WireframeValidationIssue(
-                    code="entry_is_access_screen",
-                    message=(
-                        f"Actor '{actor.id}' enters through access screen "
-                        f"'{entry.id}'. The sign-in screen comes first through "
-                        "the sign-in detour, not as the entry."
-                    ),
-                    entity_type="actor",
-                    entity_id=actor.id,
-                )
-            )
-        elif not navigation.can_open(actor.id, entry.id):
-            issues.append(
-                WireframeValidationIssue(
-                    code="entry_not_allowed",
-                    message=(
-                        f"Actor '{actor.id}' enters through screen '{entry.id}', "
-                        "which does not admit it."
-                    ),
-                    entity_type="actor",
-                    entity_id=actor.id,
-                )
-            )
+    """Report sign-in screens, and screens after signing in, that do not work."""
+    entry = navigation.screens.get(navigation.entry_screen_id or "")
+    enters_through_sign_in = entry is not None and entry.purpose == ScreenPurpose.auth
 
-        if actor.sign_in_screen_id is None:
-            continue
-        sign_in = navigation.screens.get(actor.sign_in_screen_id)
-        if sign_in is None:
-            problem = "an undefined screen"
-        elif sign_in.purpose != ScreenPurpose.auth:
-            problem = f"a screen whose purpose is '{sign_in.purpose.value}', not 'auth'"
-        else:
-            continue
-        issues.append(
-            WireframeValidationIssue(
-                code="invalid_sign_in_screen",
-                message=(
-                    f"Actor '{actor.id}' signs in on '{actor.sign_in_screen_id}', "
-                    f"{problem}."
-                ),
-                entity_type="actor",
-                entity_id=actor.id,
+    for actor in skeleton.information_architecture.actors:
+        if actor.sign_in_screen_id is not None:
+            sign_in = navigation.screens.get(actor.sign_in_screen_id)
+            if sign_in is None:
+                problem = "an undefined screen"
+            elif sign_in.purpose != ScreenPurpose.auth:
+                problem = (
+                    f"a screen whose purpose is '{sign_in.purpose.value}', not 'auth'"
+                )
+            else:
+                problem = ""
+            if problem:
+                issues.append(
+                    WireframeValidationIssue(
+                        code="invalid_sign_in_screen",
+                        message=(
+                            f"Actor '{actor.id}' signs in on "
+                            f"'{actor.sign_in_screen_id}', {problem}."
+                        ),
+                        entity_type="actor",
+                        entity_id=actor.id,
+                    )
+                )
+
+        after_sign_in = actor.after_sign_in_screen_id
+        if after_sign_in is not None:
+            target = navigation.screens.get(after_sign_in)
+            if actor.sign_in_screen_id is None:
+                problem = "but it has no account to sign in with"
+            elif target is None:
+                problem = "an undefined screen"
+            elif target.purpose == ScreenPurpose.auth:
+                problem = "an access screen"
+            elif not navigation.can_open(actor.id, after_sign_in):
+                problem = "a screen it cannot open"
+            else:
+                problem = ""
+            if problem:
+                issues.append(
+                    WireframeValidationIssue(
+                        code="invalid_after_sign_in_screen",
+                        message=(
+                            f"Actor '{actor.id}' goes to '{after_sign_in}' after "
+                            f"signing in, {problem}."
+                        ),
+                        entity_type="actor",
+                        entity_id=actor.id,
+                    )
+                )
+        elif actor.sign_in_screen_id is not None and enters_through_sign_in:
+            # Arriving at the application leads straight to its sign-in screen,
+            # so signing in from there has no screen to return to.
+            issues.append(
+                WireframeValidationIssue(
+                    code="missing_after_sign_in_screen",
+                    message=(
+                        f"Actor '{actor.id}' has no screen to go to after signing "
+                        "in, and the application enters through its sign-in "
+                        "screen, so there is none to return to."
+                    ),
+                    entity_type="actor",
+                    entity_id=actor.id,
+                )
             )
-        )
 
 
 def _validate_screen_access(
@@ -660,20 +702,25 @@ def _steps_are_joined(
         return True
 
     # After signing in, the journey continues to the screen requested before
-    # the detour or, when the sign-in screen was opened directly, to the entry
-    # screen of an actor who signs in there.
+    # the detour, or to where signing in takes the actor: a fixed screen, or
+    # back to the screen it came from, or to the application's entry screen
+    # when it came from none.
     if previous in navigation.sign_in_screen_ids:
-        if index >= 2:
-            if step in navigation.links(steps[index - 2]):
-                return True
-        # A journey that starts on the sign-in screen may also have requested
-        # the next step directly, for instance by its URL.
-        elif previous in navigation.sign_in_screens_for(step):
+        before = steps[index - 2] if index >= 2 else None
+        if before is not None and step in navigation.links(before):
             return True
-        return any(
-            actor.sign_in_screen_id == previous and actor.entry_screen_id == step
-            for actor in navigation.actors.values()
-        )
+        # A journey that starts on the sign-in screen may have requested the
+        # next step directly, for instance by its URL.
+        if before is None and previous in navigation.sign_in_screens_for(step):
+            return True
+        for actor in navigation.actors.values():
+            if actor.sign_in_screen_id != previous:
+                continue
+            if actor.after_sign_in_screen_id is not None:
+                if step == actor.after_sign_in_screen_id:
+                    return True
+            elif step == (before if before is not None else navigation.entry_screen_id):
+                return True
     return False
 
 
@@ -683,7 +730,11 @@ def _validate_screen_connectivity(
     navigation: NavigationModel,
     traced_screen_ids: set[str],
 ) -> None:
-    """Report screens without navigation or traceability coverage."""
+    """Report screens without navigation or traceability coverage.
+
+    Both are errors: a screen nobody reaches is broken navigation, and a
+    screen no input justifies breaks the traceability the skeleton promises.
+    """
     # A screen is reachable when an actor that can open it gets there from its
     # entry or sign-in screen, through flows, persistent navigation and sign-in
     # detours. A self-loop goes nowhere, so it cannot make a screen reachable.
@@ -701,7 +752,6 @@ def _validate_screen_connectivity(
                         f"Screen '{screen.id}' cannot be reached from the entry "
                         "screen of any actor that can open it."
                     ),
-                    severity="warning",
                     entity_type="screen",
                     entity_id=screen.id,
                 )
@@ -711,7 +761,6 @@ def _validate_screen_connectivity(
                 WireframeValidationIssue(
                     code="untraced_screen",
                     message=f"Screen '{screen.id}' has no trace link.",
-                    severity="warning",
                     entity_type="screen",
                     entity_id=screen.id,
                 )

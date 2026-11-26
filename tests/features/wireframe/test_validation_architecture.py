@@ -244,7 +244,8 @@ def test_access_screens_must_be_public():
 
     issues = validate(skeleton, story_ids=[Clinic.SCHEDULE_STORY])
 
-    assert codes(issues) == {"access_screen_not_public"}
+    # It is also the entry of this private application, which must be public.
+    assert codes(issues) == {"access_screen_not_public", "entry_not_public"}
 
 
 def test_an_actor_without_an_account_cannot_be_allowed_on_a_private_screen():
@@ -277,36 +278,64 @@ def test_a_public_screen_that_lists_actors_is_a_warning():
     )
 
 
-def test_an_entry_screen_must_exist():
+def test_the_application_needs_an_entry_screen():
+    undefined = change_architecture(make_shop_skeleton(), entry_screen_id="SCR-404")
+    missing = change_architecture(make_shop_skeleton(), entry_screen_id=None)
+
+    [undefined_issue] = only(validate(undefined), "unknown_entry_screen")
+    [missing_issue] = only(validate(missing), "unknown_entry_screen")
+
+    assert "undefined screen 'SCR-404'" in undefined_issue.message
+    assert missing_issue.message == "The application has no entry screen."
+
+
+def test_the_entry_screen_must_be_public():
+    # Whoever arrives has not signed in yet.
+    skeleton = change_architecture(make_shop_skeleton(), entry_screen_id=Shop.CHECKOUT)
+
+    [issue] = only(validate(skeleton), "entry_not_public")
+
+    assert issue.entity_id == Shop.CHECKOUT
+
+
+def test_entering_through_the_sign_in_screen_needs_somewhere_to_go():
+    # Arriving at a private application leads straight to its sign-in screen,
+    # so the doctor has no screen to return to after signing in.
     skeleton = change_actor(
-        make_shop_skeleton(), Shop.VISITOR, entry_screen_id="SCR-404"
-    )
-
-    assert "unknown_entry_screen" in codes(validate(skeleton))
-
-
-def test_an_entry_screen_must_admit_its_actor():
-    skeleton = change_actor(
-        make_shop_skeleton(), Shop.VISITOR, entry_screen_id=Shop.CHECKOUT
-    )
-
-    [issue] = only(validate(skeleton), "entry_not_allowed")
-
-    assert issue.entity_id == Shop.VISITOR
-
-
-def test_the_sign_in_screen_is_never_the_entry():
-    # The mistake a private application invites: the sign-in screen is what the
-    # doctor sees first, but it comes through the sign-in detour.
-    skeleton = change_actor(
-        make_private_skeleton(), Clinic.DOCTOR, entry_screen_id=Clinic.SIGN_IN
+        make_private_skeleton(), Clinic.DOCTOR, after_sign_in_screen_id=None
     )
 
     issues = validate(skeleton, story_ids=[Clinic.SCHEDULE_STORY])
 
-    # With the sign-in screen as entry, nothing leads to the schedule any more,
-    # so the knock-on finding is reported as well.
-    assert codes(issues) == {"entry_is_access_screen", "unreachable_screen"}
+    # Nothing leads to the schedule any more, so it is unreachable as well.
+    assert codes(issues) == {"missing_after_sign_in_screen", "unreachable_screen"}
+
+
+def test_the_screen_after_signing_in_must_be_one_to_work_on():
+    undefined = change_actor(
+        make_shop_skeleton(), Shop.CUSTOMER, after_sign_in_screen_id="SCR-404"
+    )
+    access = change_actor(
+        make_shop_skeleton(), Shop.CUSTOMER, after_sign_in_screen_id=Shop.REGISTER
+    )
+    no_account = change_actor(
+        make_shop_skeleton(), Shop.VISITOR, after_sign_in_screen_id=Shop.CATALOG
+    )
+
+    messages = [
+        issue.message
+        for skeleton in (undefined, access, no_account)
+        for issue in only(validate(skeleton), "invalid_after_sign_in_screen")
+    ]
+
+    assert messages == [
+        f"Actor '{Shop.CUSTOMER}' goes to 'SCR-404' after signing in, an undefined "
+        "screen.",
+        f"Actor '{Shop.CUSTOMER}' goes to '{Shop.REGISTER}' after signing in, an "
+        "access screen.",
+        f"Actor '{Shop.VISITOR}' goes to '{Shop.CATALOG}' after signing in, but it "
+        "has no account to sign in with.",
+    ]
 
 
 def test_a_sign_in_screen_must_exist_and_be_an_access_screen():
@@ -383,14 +412,14 @@ def test_an_action_that_lands_on_a_header_screen_is_not_redundant():
 
 def test_a_screen_only_linked_from_another_actors_screens_is_unreachable():
     # The orders screen links to an administration report, but the
-    # administrator never gets there from its own entry.
+    # administrator never gets there from where signing in takes it.
     skeleton = make_shop_skeleton()
     administrator = Actor(
         id="ACT-3",
         name="Administrator",
         description="Runs the shop.",
-        entry_screen_id="SCR-009",
         sign_in_screen_id=Shop.SIGN_IN,
+        after_sign_in_screen_id="SCR-009",
     )
     skeleton = change_architecture(
         skeleton,
@@ -417,7 +446,7 @@ def test_a_screen_only_linked_from_another_actors_screens_is_unreachable():
 
     assert (issue.code, issue.severity, issue.entity_id) == (
         "unreachable_screen",
-        "warning",
+        "error",
         "SCR-010",
     )
 
@@ -494,3 +523,16 @@ def test_after_a_detour_the_journey_continues_to_the_requested_screen():
     [issue] = validate(elsewhere)
     assert issue.code == "broken_journey"
     assert f"from step '{Shop.SIGN_IN}' to step '{Shop.ORDERS}'" in issue.message
+
+
+def test_signing_in_on_purpose_returns_to_where_the_customer_was():
+    back = [Shop.PRODUCT, Shop.SIGN_IN, Shop.PRODUCT]
+    to_account = [Shop.PRODUCT, Shop.SIGN_IN, Shop.ACCOUNT]
+    returning = make_shop_skeleton()
+    fixed = change_actor(returning, Shop.CUSTOMER, after_sign_in_screen_id=Shop.ACCOUNT)
+
+    assert validate(change_journey(returning, "JRN-2", steps=back)) == []
+    assert codes(validate(change_journey(fixed, "JRN-2", steps=back))) == {
+        "broken_journey"
+    }
+    assert validate(change_journey(fixed, "JRN-2", steps=to_account)) == []

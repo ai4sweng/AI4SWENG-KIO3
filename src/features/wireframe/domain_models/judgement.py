@@ -11,6 +11,7 @@ from src.features.wireframe.domain_models.user_stories import UserStoryId
 from src.features.wireframe.domain_models.wireframe import (
     FeedbackPresentation,
     FlowId,
+    JourneyId,
     ScreenId,
     ScreenCapabilityType,
     ScreenFeedbackType,
@@ -97,6 +98,7 @@ class JudgementFinding(StrictModel):
     message: str = Field(min_length=1)
     screen_ids: list[ScreenId] = Field(default_factory=list)
     flow_ids: list[FlowId] = Field(default_factory=list)
+    journey_ids: list[JourneyId] = Field(default_factory=list)
     trace_link_ids: list[WireframeTraceId] = Field(default_factory=list)
     from_requirement_ids: list[RequirementRef] = Field(default_factory=list)
     from_user_story_ids: list[UserStoryId] = Field(default_factory=list)

@@ -27,6 +27,7 @@ Copy IDs exactly from these lists. Do not infer a sequential ID or create one.
 
 - Screen IDs: `{{ screen_ids }}`
 - Flow IDs: `{{ flow_ids }}`
+- Journey IDs: `{{ journey_ids }}`
 - Trace-link IDs: `{{ trace_link_ids }}`
 
 # Valid Evidence Per Screen
@@ -38,6 +39,15 @@ listed, that absence is the finding — do not substitute the nearest type.
 
 {{ screen_evidence }}
 
+# Derived Navigation
+Navigation that follows from the skeleton without being written as flows: the
+persistent navigation of each screen, and the way through a sign-in screen when
+a screen requires signing in. It counts as navigation exactly like a flow. It
+has no IDs: cite the screens it connects, and cite a flow only when the step is
+a flow.
+
+{{ derived_navigation }}
+
 # Judgement Schema
 Your response must conform to this JSON Schema:
 
@@ -47,11 +57,11 @@ Your response must conform to this JSON Schema:
 
 # Evaluation Instructions
 1. Assess every user story. Determine whether its goal can be completed through
-   a concrete sequence of existing screens and flows, plus the capabilities and
-   feedback declared by those screens. Cite supporting IDs and the matching
+   a concrete sequence of existing screens, connected by flows or by the derived
+   navigation, plus the capabilities and feedback declared by those screens. Cite supporting IDs and the matching
    `supporting_capabilities` or `supporting_feedback` types. Mark an
    assessment `covered` when its primary user-facing goal is represented by an
-   appropriate generic capability, feedback state, and flow where navigation is
+   appropriate generic capability, feedback state, and navigation where it is
    required. A capability describes a family of interactions: do not require its
    description to enumerate minor sub-actions, controls, or backend behavior.
    Use `partially_covered` only when a distinct essential capability, feedback
@@ -84,11 +94,12 @@ Your response must conform to this JSON Schema:
 5. Identify unnecessary screens, flows, or missing feedback only when justified
    by the inputs. A declared feedback state can satisfy an error or confirmation
    need without a separate screen. When recommending simplification, state the
-   supported behavior and why the simpler option is preferable.
+   supported behavior and why the simpler option is preferable. Do not
+   recommend flows that repeat the derived navigation.
 6. Findings must be grounded in explicit inputs and cite the relevant
    `from_requirement_ids` and/or `from_user_story_ids`. Use only IDs present in
-   the refined skeleton for `screen_ids`, `flow_ids`, and `trace_link_ids`;
-   copy them from the valid-ID lists above. When a finding concerns missing
+   the refined skeleton for `screen_ids`, `flow_ids`, `journey_ids`, and
+   `trace_link_ids`; copy them from the valid-ID lists above. When a finding concerns missing
    functionality, flow, or traceability, leave the corresponding architecture-ID
    list empty unless an existing element is directly related. Recommendations
    are advisory, include `necessary` or `optional`, and do not recommend absent
@@ -101,6 +112,18 @@ Your response must conform to this JSON Schema:
    supporting flow only when it connects to a supporting screen. For `covered`,
    leave `gaps` empty; for `partially_covered`, list one or more gaps; for
    `not_applicable`, provide no architecture evidence or gaps.
+9. Evaluate access against the inputs. A screen is public when the requirements
+   state or imply it, or when users would reasonably expect it in this kind of
+   application; any other screen requires signing in, and its allowed actors
+   should be the ones the inputs give that functionality to. Report a screen
+   whose access contradicts the inputs.
+10. Evaluate the user journeys. Each one should be a single end-to-end task of
+    its actor, start where the actor begins it, cite only the user stories its
+    own steps carry out, and not repeat another journey. An important task
+    described by the inputs should have one, unless it happens entirely on
+    the screen where the actor begins it. Cite the journeys concerned in `journey_ids`. A journey that cites
+    a user story its steps do not carry out is normally an `error`; other
+    journey issues are normally a `warning`.
 
 # Output
 Return one valid JSON object conforming to the WireframeJudgement schema. Do

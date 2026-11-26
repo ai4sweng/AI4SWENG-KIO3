@@ -187,8 +187,8 @@ class TraceInputRef(StrictModel):
 class Actor(StrictModel):
     """
     Someone who uses the application, such as a visitor, a customer or an
-    administrator, with the screen they start from and, when they have an
-    account, the screen where they sign in.
+    administrator, with the screen where they sign in when they have an
+    account, and where signing in takes them.
     """
 
     id: ActorId
@@ -203,17 +203,19 @@ class Actor(StrictModel):
             description="Who the actor is and what they use the application for.",
         ),
     ]
-    entry_screen_id: ScreenId = Field(
-        description=(
-            "Screen the actor starts from once inside the application, after "
-            "signing in if they have an account."
-        )
-    )
     sign_in_screen_id: ScreenId | None = Field(
         default=None,
         description=(
             "Screen where the actor signs in; null for an actor without an "
             "account, such as a visitor."
+        ),
+    )
+    after_sign_in_screen_id: ScreenId | None = Field(
+        default=None,
+        description=(
+            "Screen the actor goes to after signing in; null to return to the "
+            "screen it came from, or to the application's entry screen when it "
+            "came from none."
         ),
     )
 
@@ -279,6 +281,16 @@ class InformationArchitecture(StrictModel):
     refer to it.
     """
 
+    # Optional only so that a skeleton can be built step by step; validation
+    # reports a skeleton without one.
+    entry_screen_id: ScreenId | None = Field(
+        default=None,
+        description=(
+            "Screen anyone sees on arriving at the application without asking "
+            "for a particular screen: its public home, or its sign-in screen "
+            "when nothing is public."
+        ),
+    )
     actors: list[Actor] = Field(
         default_factory=list,
         description="Actors who use the application.",

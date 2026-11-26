@@ -26,6 +26,11 @@ def _issue_score(issues: Sequence[WireframeValidationIssue]) -> tuple[int, int]:
     )
 
 
+def _has_errors(issues: Sequence[WireframeValidationIssue]) -> bool:
+    """Return whether any finding is an error, which is what starts a repair."""
+    return any(issue.severity == "error" for issue in issues)
+
+
 async def refine_skeleton(
     llm: ILLM,
     skeleton: WireframeSkeletonSpec,
@@ -53,7 +58,8 @@ async def validate_and_refine_skeleton_integrity(
 ) -> tuple[WireframeSkeletonSpec, list[WireframeValidationIssue]]:
     """Validate a skeleton and retain the best bounded LLM repair.
 
-    The returned issues combine findings from the retained skeleton with process
+    Only errors start a repair; warnings are reported and reach the repair
+    alongside any error, but never start one on their own. The returned issues combine findings from the retained skeleton with process
     outcomes recorded while attempting refinement. Process outcomes explain why
     a repair was not applied; they do not describe a defect in the skeleton.
     """
@@ -66,7 +72,7 @@ async def validate_and_refine_skeleton_integrity(
 
     # Try at most the configured number of repairs, retaining only score improvements.
     for attempt in range(1, max_attempts + 1):
-        if not issues:
+        if not _has_errors(issues):
             break
         current_score = _issue_score(issues)
 
@@ -108,13 +114,13 @@ async def validate_and_refine_skeleton_integrity(
             issues = candidate_issues
 
     else:
-        if issues:
+        if _has_errors(issues):
             outcome_issues.append(
                 WireframeValidationIssue(
                     code="refinement_max_attempts",
                     message=(
                         f"Refinement reached the maximum of {max_attempts} attempts "
-                        "without resolving every issue; retained the best candidate."
+                        "without resolving every error; retained the best candidate."
                     ),
                     severity="warning",
                     entity_type="refinement",

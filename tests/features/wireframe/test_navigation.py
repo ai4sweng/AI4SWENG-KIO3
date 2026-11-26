@@ -1,6 +1,7 @@
 """Tests for the navigation that follows from a skeleton without the LLM."""
 
 from src.features.wireframe.services.navigation import NavigationModel
+from src.features.wireframe.services.prompting import render_derived_navigation
 from tests.features.wireframe.factories import (
     Clinic,
     Shop,
@@ -94,3 +95,43 @@ def test_in_a_private_application_the_actor_starts_from_its_sign_in_screen():
 
 def test_an_undefined_actor_reaches_nothing():
     assert NavigationModel(make_shop_skeleton()).reachable_by("ACT-404") == set()
+
+
+# -------------------------
+# Derived navigation
+# -------------------------
+
+
+def test_the_derived_navigation_groups_menus_and_detours():
+    text = render_derived_navigation(make_shop_skeleton())
+
+    assert text.splitlines() == [
+        "## Entry",
+        f"- Arriving at the application without asking for a particular screen "
+        f"opens {Shop.CATALOG}.",
+        "",
+        "## Persistent navigation",
+        f"- Header or main menu [{Shop.CATALOG}, {Shop.CART}, {Shop.ACCOUNT}] on: "
+        f"{Shop.CATALOG}, {Shop.PRODUCT}, {Shop.CART}, {Shop.ACCOUNT}, {Shop.ORDERS}",
+        f"- Header or main menu [{Shop.CATALOG}] on: {Shop.CHECKOUT}",
+        f"- Section tabs [{Shop.ORDERS}] on: {Shop.ACCOUNT}",
+        f"- Section tabs [{Shop.ACCOUNT}] on: {Shop.ORDERS}",
+        "",
+        "## Sign-in detours",
+        f"- Without a session as {Shop.CUSTOMER} (Customer), requesting "
+        f"{Shop.CHECKOUT}, {Shop.ACCOUNT}, {Shop.ORDERS} goes through "
+        f"{Shop.SIGN_IN} and then on to the requested screen.",
+        f"- Signing in on {Shop.SIGN_IN} as {Shop.CUSTOMER} (Customer) returns to "
+        "the screen it was opened from, or to the entry screen when opened from "
+        "none.",
+    ]
+
+
+def test_in_a_private_application_signing_in_leads_to_a_fixed_screen():
+    text = render_derived_navigation(make_private_skeleton())
+
+    assert f"opens {Clinic.SIGN_IN}." in text
+    assert (
+        f"- Signing in on {Clinic.SIGN_IN} as {Clinic.DOCTOR} (Doctor) leads to "
+        f"{Clinic.SCHEDULE}."
+    ) in text

@@ -15,6 +15,7 @@ from src.features.wireframe.domain_models.uikb import UIKBItemType
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe import prompts
+from src.features.wireframe.services.navigation import NavigationModel
 from src.features.wireframe.services.setup import serialize_user_stories
 from src.features.wireframe.structured_output import (
     WireframeFeedbackRefinement,
@@ -70,7 +71,11 @@ def build_judgement_prompt(
         trace_link_ids=json.dumps(
             [trace_link.id for trace_link in skeleton.trace_links]
         ),
+        journey_ids=json.dumps(
+            [journey.id for journey in skeleton.information_architecture.journeys]
+        ),
         screen_evidence=_render_screen_evidence(skeleton),
+        derived_navigation=render_derived_navigation(skeleton),
         schema=json.dumps(WireframeJudgement.model_json_schema(), indent=2),
     )
 
@@ -94,6 +99,9 @@ def build_judgement_correction_prompt(
         flow_ids=json.dumps([flow.id for flow in skeleton.flows]),
         trace_link_ids=json.dumps(
             [trace_link.id for trace_link in skeleton.trace_links]
+        ),
+        journey_ids=json.dumps(
+            [journey.id for journey in skeleton.information_architecture.journeys]
         ),
         screen_evidence=_render_screen_evidence(skeleton),
         schema=json.dumps(WireframeJudgement.model_json_schema(), indent=2),
@@ -187,6 +195,83 @@ def _render_screen_evidence(skeleton: WireframeSkeletonSpec) -> str:
             f"- {screen.id}: capabilities [{capabilities}]; feedback [{feedback}]"
         )
     return "\n".join(lines)
+
+
+def render_derived_navigation(skeleton: WireframeSkeletonSpec) -> str:
+    """Describe the navigation the skeleton implies without writing it as flows.
+
+    Screens that share a menu are listed together, so a header reads as one menu
+    and the screens that show less of it stand out. Every line is deduced from
+    the skeleton, without the LLM.
+    """
+    navigation = NavigationModel(skeleton)
+
+    menus: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+    for kind, field_name in (
+        ("Header or main menu", "global_navigation"),
+        ("Section tabs", "section_navigation"),
+    ):
+        for screen in skeleton.screens:
+            target_ids = getattr(screen, field_name)
+            targets = tuple(
+                target_id
+                for target_id in dict.fromkeys(target_ids)
+                if target_id in navigation.screens
+            )
+            if targets:
+                menus.setdefault((kind, targets), []).append(screen.id)
+    persistent = [
+        f"- {kind} [{', '.join(targets)}] on: {', '.join(screen_ids)}"
+        for (kind, targets), screen_ids in menus.items()
+    ]
+
+    # Group the screens that require signing in by who signs in, and where.
+    requested: dict[tuple[str, str], list[str]] = {}
+    for screen in skeleton.screens:
+        sign_in_screen_ids = navigation.sign_in_screens_for(screen.id)
+        for actor_id in dict.fromkeys(screen.allowed_actor_ids):
+            actor = navigation.actors.get(actor_id)
+            if actor is not None and actor.sign_in_screen_id in sign_in_screen_ids:
+                key = (actor_id, actor.sign_in_screen_id)
+                requested.setdefault(key, []).append(screen.id)
+    detours = [
+        f"- Without a session as {_actor_label(navigation, actor_id)}, requesting "
+        f"{', '.join(screen_ids)} goes through {sign_in_screen_id} and then on to "
+        "the requested screen."
+        for (actor_id, sign_in_screen_id), screen_ids in requested.items()
+    ]
+    detours += [
+        f"- Signing in on {actor.sign_in_screen_id} as "
+        f"{_actor_label(navigation, actor.id)} "
+        + (
+            f"leads to {actor.after_sign_in_screen_id}."
+            if actor.after_sign_in_screen_id is not None
+            else "returns to the screen it was opened from, or to the entry screen "
+            "when opened from none."
+        )
+        for actor in navigation.actors.values()
+        if actor.sign_in_screen_id in navigation.screens
+    ]
+
+    entry = navigation.entry_screen_id or "none"
+    return "\n".join(
+        [
+            "## Entry",
+            f"- Arriving at the application without asking for a particular "
+            f"screen opens {entry}.",
+            "",
+            "## Persistent navigation",
+            *(persistent or ["- None."]),
+            "",
+            "## Sign-in detours",
+            *(detours or ["- None."]),
+        ]
+    )
+
+
+def _actor_label(navigation: NavigationModel, actor_id: str) -> str:
+    """Name an actor by its ID and name, as the derived navigation cites it."""
+    return f"{actor_id} ({navigation.actors[actor_id].name})"
 
 
 def _render_uikb_context(hits: Sequence[UIRetrievalHit]) -> str:

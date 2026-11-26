@@ -91,12 +91,12 @@ def make_skeleton() -> WireframeSkeletonSpec:
         is_public=True,
     )
     architecture = InformationArchitecture(
+        entry_screen_id=catalog.id,
         actors=[
             Actor(
                 id="ACT-1",
                 name="Customer",
                 description="Browses the catalog without an account.",
-                entry_screen_id=catalog.id,
             )
         ],
         sections=[Section(id="SEC-1", name="Catalog", description="Products on sale.")],
@@ -249,18 +249,18 @@ def make_shop_skeleton() -> WireframeSkeletonSpec:
         )
 
     architecture = InformationArchitecture(
+        entry_screen_id=s.CATALOG,
         actors=[
             Actor(
                 id=s.VISITOR,
                 name="Visitor",
                 description="Browses the catalog without an account.",
-                entry_screen_id=s.CATALOG,
             ),
+            # Signing in returns the customer to the screen it came from.
             Actor(
                 id=s.CUSTOMER,
                 name="Customer",
                 description="Buys products and follows their orders.",
-                entry_screen_id=s.CATALOG,
                 sign_in_screen_id=s.SIGN_IN,
             ),
         ],
@@ -342,14 +342,17 @@ def make_private_skeleton() -> WireframeSkeletonSpec:
     ]
     return WireframeSkeletonSpec(
         app_name="Clinic",
+        # Nothing is public, so the application enters through its sign-in
+        # screen and signing in leads the doctor to the schedule.
         information_architecture=InformationArchitecture(
+            entry_screen_id=c.SIGN_IN,
             actors=[
                 Actor(
                     id=c.DOCTOR,
                     name="Doctor",
                     description="Sees the patients of the day.",
-                    entry_screen_id=c.SCHEDULE,
                     sign_in_screen_id=c.SIGN_IN,
+                    after_sign_in_screen_id=c.SCHEDULE,
                 )
             ],
             sections=[

@@ -29,6 +29,7 @@ from src.features.wireframe.services.prompting import (
     build_judgement_prompt,
 )
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
+from tests.features.wireframe.factories import Shop, make_shop_skeleton
 
 
 def make_context():
@@ -621,3 +622,54 @@ def test_judgement_prompts_list_the_evidence_each_screen_declares():
     for rendered in (prompt, correction):
         assert "SCR-001: capabilities [submit]; feedback [error/inline]" in rendered
         assert "SCR-002: capabilities [none]; feedback [none]" in rendered
+
+
+# -------------------------
+# Information architecture
+# -------------------------
+
+
+def test_the_judge_receives_the_derived_navigation_and_the_journeys():
+    prompt = build_judgement_prompt(make_shop_skeleton(), [], [])
+
+    assert "# Derived Navigation" in prompt
+    assert (
+        f"Header or main menu [{Shop.CATALOG}, {Shop.CART}, {Shop.ACCOUNT}]" in prompt
+    )
+    assert f"goes through {Shop.SIGN_IN} and then on to the requested screen" in prompt
+    assert 'Journey IDs: `["JRN-1", "JRN-2"]`' in prompt
+
+
+def test_a_finding_may_cite_the_journeys_of_the_skeleton():
+    skeleton = make_shop_skeleton()
+    user_stories = [FormalUserStory(id=Shop.BUY_STORY, text="I want to buy.")]
+
+    def judgement_citing(journey_ids: list[str]) -> WireframeJudgement:
+        return WireframeJudgement(
+            user_story_assessments=[
+                UserStoryAssessment(
+                    user_story_id=Shop.BUY_STORY,
+                    status="not_applicable",
+                    rationale="Only the finding matters here.",
+                )
+            ],
+            findings=[
+                JudgementFinding(
+                    code="JFIND-001",
+                    severity="warning",
+                    message="The journey repeats another one.",
+                    journey_ids=journey_ids,
+                    from_user_story_ids=[Shop.BUY_STORY],
+                )
+            ],
+        )
+
+    known = collect_judgement_errors(
+        judgement_citing(["JRN-1"]), skeleton, [], user_stories
+    )
+    unknown = collect_judgement_errors(
+        judgement_citing(["JRN-9"]), skeleton, [], user_stories
+    )
+
+    assert known == []
+    assert unknown == ["Judgement references unknown journey IDs: ['JRN-9']."]

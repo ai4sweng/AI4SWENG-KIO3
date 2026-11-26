@@ -121,6 +121,7 @@ def collect_judgement_errors(
         trace_link.id: trace_link for trace_link in skeleton.trace_links
     }
     trace_link_ids = set(trace_links_by_id)
+    journey_ids = {journey.id for journey in skeleton.information_architecture.journeys}
     requirement_ids = {requirement.ref for requirement in requirements}
     user_story_ids = {user_story.id for user_story in user_stories}
 
@@ -181,6 +182,7 @@ def collect_judgement_errors(
     for finding in judgement.findings:
         _require_known_ids(errors, "screen", finding.screen_ids, screen_ids)
         _require_known_ids(errors, "flow", finding.flow_ids, flow_ids)
+        _require_known_ids(errors, "journey", finding.journey_ids, journey_ids)
         _require_known_ids(errors, "trace link", finding.trace_link_ids, trace_link_ids)
         _require_known_ids(
             errors, "requirement", finding.from_requirement_ids, requirement_ids

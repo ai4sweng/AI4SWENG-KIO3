@@ -15,9 +15,11 @@ class NavigationModel:
         self.screens: dict[str, UIScreenBase] = {
             screen.id: screen for screen in skeleton.screens
         }
+        architecture = skeleton.information_architecture
         self.actors: dict[str, Actor] = {
-            actor.id: actor for actor in skeleton.information_architecture.actors
+            actor.id: actor for actor in architecture.actors
         }
+        self.entry_screen_id = architecture.entry_screen_id
 
         # A screen links to the destinations of its flows and of its persistent
         # navigation. A link back to the same screen goes nowhere.
@@ -71,19 +73,27 @@ class NavigationModel:
         }
 
     def reachable_by(self, actor_id: str) -> set[str]:
-        """Return the screens an actor reaches from its entry and sign-in screens.
+        """Return the screens an actor reaches.
 
-        The actor only enters the screens it can open. A link to any other
-        screen leads to the sign-in screens of the actors that screen allows.
+        The actor starts from the application's entry screen, from its sign-in
+        screen, and from where signing in takes it. It only enters the screens
+        it can open: a link to any other screen leads to the sign-in screens of
+        the actors that screen allows.
         """
         actor = self.actors.get(actor_id)
         if actor is None:
             return set()
 
         reached: set[str] = set()
-        pending = [actor.entry_screen_id]
-        if actor.sign_in_screen_id is not None:
-            pending.append(actor.sign_in_screen_id)
+        pending = [
+            screen_id
+            for screen_id in (
+                self.entry_screen_id,
+                actor.sign_in_screen_id,
+                actor.after_sign_in_screen_id,
+            )
+            if screen_id is not None
+        ]
         while pending:
             screen_id = pending.pop()
             if screen_id in reached or not self.can_open(actor_id, screen_id):

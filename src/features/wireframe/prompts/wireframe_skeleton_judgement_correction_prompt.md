@@ -34,6 +34,7 @@ Do not invent IDs, requirements, user stories, screens, flows, or trace links.
 # Valid Architecture Reference IDs
 - Screen IDs: `{{ screen_ids }}`
 - Flow IDs: `{{ flow_ids }}`
+- Journey IDs: `{{ journey_ids }}`
 - Trace-link IDs: `{{ trace_link_ids }}`
 
 # Valid Evidence Per Screen
@@ -54,8 +55,8 @@ only the ones named in the validation errors.
 1. Correct every reported validation error and preserve valid assessments and
    findings unless changing them is necessary to fix an error.
 2. Copy architecture IDs exactly from the valid-ID lists. For a missing screen,
-   flow, or trace link, leave the corresponding list empty instead of creating
-   an ID.
+   flow, journey, or trace link, leave the corresponding list empty instead of
+   creating an ID.
 3. Preserve the assessment scope: do not alter the skeleton or recommend
    functionality absent from the authoritative inputs.
 4. Return every requirement and user-story assessment exactly once, with a

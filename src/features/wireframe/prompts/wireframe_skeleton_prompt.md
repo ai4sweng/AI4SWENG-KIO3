@@ -83,8 +83,11 @@ structure.
 
 Determine:
 
-* the actors who use the application, the screen each one starts from
-  once inside it and, for actors with an account, where they sign in
+* the screen anyone sees on arriving at the application: its public home,
+  or its sign-in screen when nothing is public
+* the actors who use the application and, for actors with an account,
+  where they sign in and whether signing in takes them to a screen of their
+  own or back to where they were
 * the main sections of the application, each grouping related screens
 * important hubs or overview areas
 * functionality that should be globally accessible
@@ -195,8 +198,11 @@ actor carries out, from where they start to where they reach their goal.
 A journey goes through several screens and usually completes several
 related user stories, such as finding an item, reviewing it and acquiring
 it. A journey cites only the user stories its own steps carry out, and a
-user story may take part in more than one journey. A task carried out
-within a single screen is not a journey of its own. User stories about
+user story may take part in more than one journey. A journey starts where
+the actor begins the task, such as the application's entry screen or
+where signing in takes the actor; a task carried out entirely on that
+screen is not a journey of its own, and a journey never adds steps only to
+become longer. User stories about
 qualities such as performance, availability or security describe no
 path, so they take part in no journey.
 
@@ -241,6 +247,12 @@ When the application offers public functionality beyond its access
 screens, include an actor without an account, such as a visitor, for the
 people who use it without signing in.
 
+Decide where signing in takes each actor by what signing in means for it.
+When it means entering a private area of its own, it leads there; when it
+happens in the middle of something else, the actor returns to where it
+was. For instance, signing in to a bank or to a back office leads to its
+home, while signing in while browsing a shop returns to the browsing.
+
 Link to destinations, not to the sign-in screen that may come before
 them, in flows and in persistent navigation: going through sign-in, and
 continuing afterwards, follow from the access of each screen.
@@ -263,8 +275,8 @@ Check that:
    Each journey is a distinct task: journeys do not repeat one another,
    and each one cites only the user stories its steps carry out.
 
-4. Every screen is reachable from the entry screen of an actor who can
-   open it, and every actor starts from a screen it can open.
+4. Every screen is reachable by an actor who can open it, from the
+   application's entry screen or from where that actor signs in.
 
 5. Screens are not unnecessarily duplicated.
 

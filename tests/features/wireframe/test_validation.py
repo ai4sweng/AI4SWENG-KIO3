@@ -85,12 +85,12 @@ def make_trace(
 def make_architecture() -> InformationArchitecture:
     """One actor without an account entering through SCR-001, in one section."""
     return InformationArchitecture(
+        entry_screen_id="SCR-001",
         actors=[
             Actor(
                 id="ACT-1",
                 name="Visitor",
                 description="Uses the application without an account.",
-                entry_screen_id="SCR-001",
             )
         ],
         sections=[Section(id="SEC-1", name="Main", description="Every screen.")],
@@ -433,14 +433,14 @@ def test_self_loop_is_valid_alongside_a_flow_to_another_screen():
     assert issues == []
 
 
-def test_coverage_gaps_are_warnings():
+def test_coverage_gaps_are_errors():
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/detail")
 
     issues = validate([home, detail])
 
     assert issue_codes(issues) == {"unreachable_screen", "untraced_screen"}
-    assert all(issue.severity == "warning" for issue in issues)
+    assert all(issue.severity == "error" for issue in issues)
 
 
 def test_interactive_flows_require_labels_but_system_flows_do_not():
@@ -600,15 +600,13 @@ def test_handler_accepts_two_improving_refinement_rounds(monkeypatch):
 def test_handler_retains_candidate_when_refinement_does_not_improve(monkeypatch):
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/details")
+    # The detail screen has no trace link, which is an error and starts a repair.
     initial = WireframeSkeletonSpec(
         app_name="Test application",
         information_architecture=make_architecture(),
         screens=[home, detail],
-        flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
-        trace_links=[
-            make_trace("WTRACE-001", home.id),
-            make_trace("WTRACE-002", detail.id),
-        ],
+        flows=[make_flow("FLOW-001", home.id, detail.id)],
+        trace_links=[make_trace("WTRACE-001", home.id)],
     )
 
     async def refine_test_skeleton(*_args):
@@ -625,21 +623,19 @@ def test_handler_retains_candidate_when_refinement_does_not_improve(monkeypatch)
     accepted, issues = result_parts(result)
 
     assert accepted == initial
-    assert issue_codes(issues) == {"missing_trigger_label", "refinement_max_attempts"}
+    assert issue_codes(issues) == {"untraced_screen", "refinement_max_attempts"}
 
 
 def test_handler_retains_candidate_when_refinement_fails(monkeypatch):
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/details")
+    # The detail screen has no trace link, which is an error and starts a repair.
     initial = WireframeSkeletonSpec(
         app_name="Test application",
         information_architecture=make_architecture(),
         screens=[home, detail],
-        flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
-        trace_links=[
-            make_trace("WTRACE-001", home.id),
-            make_trace("WTRACE-002", detail.id),
-        ],
+        flows=[make_flow("FLOW-001", home.id, detail.id)],
+        trace_links=[make_trace("WTRACE-001", home.id)],
     )
 
     async def refine_test_skeleton(*_args):
@@ -656,24 +652,27 @@ def test_handler_retains_candidate_when_refinement_fails(monkeypatch):
     accepted, issues = result_parts(result)
 
     assert accepted == initial
-    assert issue_codes(issues) == {"missing_trigger_label", "refinement_failed"}
+    assert issue_codes(issues) == {"untraced_screen", "refinement_failed"}
 
 
 def test_handler_retries_after_a_non_improving_refinement(monkeypatch):
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/details")
+    # The detail screen has no trace link, which is an error and starts a repair.
     initial = WireframeSkeletonSpec(
         app_name="Test application",
         information_architecture=make_architecture(),
         screens=[home, detail],
-        flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
-        trace_links=[
-            make_trace("WTRACE-001", home.id),
-            make_trace("WTRACE-002", detail.id),
-        ],
+        flows=[make_flow("FLOW-001", home.id, detail.id)],
+        trace_links=[make_trace("WTRACE-001", home.id)],
     )
     improved = initial.model_copy(
-        update={"flows": [make_flow("FLOW-001", home.id, detail.id)]}
+        update={
+            "trace_links": [
+                make_trace("WTRACE-001", home.id),
+                make_trace("WTRACE-002", detail.id),
+            ]
+        }
     )
     candidates = [initial, improved]
 
@@ -693,6 +692,39 @@ def test_handler_retries_after_a_non_improving_refinement(monkeypatch):
     assert candidates == []
     assert accepted == improved
     assert issues == []
+
+
+def test_handler_does_not_repair_warnings_alone(monkeypatch):
+    home = make_screen("SCR-001", "/")
+    detail = make_screen("SCR-002", "/details")
+    # An unlabelled interactive flow is only a warning.
+    initial = WireframeSkeletonSpec(
+        app_name="Test application",
+        information_architecture=make_architecture(),
+        screens=[home, detail],
+        flows=[make_flow("FLOW-001", home.id, detail.id, trigger_label="")],
+        trace_links=[
+            make_trace("WTRACE-001", home.id),
+            make_trace("WTRACE-002", detail.id),
+        ],
+    )
+
+    stub_initial_generation(monkeypatch, initial)
+    monkeypatch.setattr(
+        integrity_refinement,
+        "refine_skeleton",
+        lambda *_: (_ for _ in ()).throw(AssertionError("Refinement was called")),
+    )
+
+    result = asyncio.run(
+        GenerateWireframesHandler(
+            llm=object(), wireframe_repo=InMemoryWireframeRepository()
+        ).handle(**handler_inputs())
+    )
+    accepted, issues = result_parts(result)
+
+    assert accepted == initial
+    assert issue_codes(issues) == {"missing_trigger_label"}
 
 
 def test_refinement_prompt_contains_context_and_generation_prompt_uses_trace_inputs():
