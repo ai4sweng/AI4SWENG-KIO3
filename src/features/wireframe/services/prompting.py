@@ -124,6 +124,8 @@ def build_functional_refinement_prompt(
         ),
         requirements=json.dumps(_requirements_for_prompt(requirements), indent=2),
         user_stories=json.dumps(serialize_user_stories(user_stories), indent=2),
+        # The judge counted this navigation, so its findings may rely on it.
+        derived_navigation=render_derived_navigation(skeleton),
         schema=json.dumps(WireframeSkeletonSpec.model_json_schema(), indent=2),
     )
 

@@ -60,12 +60,20 @@ FEEDBACK>>>
    an empty `requests` list. When no request needs a change, return the current
    skeleton exactly as it is.
 4. Apply every request and nothing else. Return a complete replacement for the
-   current skeleton, preserving every screen, flow, capability, feedback state,
-   trace link and identifier that the requests do not affect.
+   current skeleton, preserving every actor, section, journey, screen, flow,
+   capability, feedback state, trace link and identifier that the requests do
+   not affect. A request may change the information architecture itself, such
+   as the entry screen, where signing in takes an actor, or who can open a
+   screen.
 5. Keep the skeleton coherent after each change. When a screen is removed,
-   merged or split, update every flow and trace link that referred to it, and
-   keep the capabilities and feedback states its requirements and user stories
-   still need.
+   merged or split, update every flow, trace link, journey and persistent
+   navigation link that referred to it, as well as the application's entry and
+   each actor's sign-in screens, and keep the capabilities and feedback states
+   its requirements and user stories still need. Give a screen you add its
+   section, its access and its persistent navigation, and record persistent
+   navigation on the screens, not as flows. When the entry screen changes,
+   the persistent navigation that led to the old one also leads to the new
+   one.
 6. Trace every change to the request that motivates it. Each screen you add or
    change for a request cites that request in one of its trace links, with
    `input_type` set to `feedback` and the request identifier as `id`. Keep the

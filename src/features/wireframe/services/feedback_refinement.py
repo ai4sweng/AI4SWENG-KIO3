@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from src.features.wireframe.domain_models.feedback import FeedbackRequest
 from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
+from src.features.wireframe.services.navigation import drop_redundant_flows
 from src.features.wireframe.services.prompting import build_feedback_refinement_prompt
 from src.features.wireframe.structured_output import (
     WireframeFeedbackRefinement,
@@ -23,4 +24,7 @@ async def refine_from_feedback(
     prompt = build_feedback_refinement_prompt(
         skeleton, feedback, previous_requests, requirements, user_stories
     )
-    return await llm.generate_structured(prompt, WireframeFeedbackRefinement)
+    refinement = await llm.generate_structured(prompt, WireframeFeedbackRefinement)
+    return refinement.model_copy(
+        update={"skeleton": drop_redundant_flows(refinement.skeleton)}
+    )

@@ -71,12 +71,14 @@ Your response must conform to this JSON Schema:
    screen it can open, or back to where it was; when the application enters
    through its sign-in screen, there is nowhere to go back to.
 9. For `section_navigation_outside_section`, move the link to
-   `global_navigation` or point it to a screen of the same section. For
-   `redundant_flow`, remove the flow only when it adds nothing to the
-   persistent navigation link it repeats.
+   `global_navigation` or point it to a screen of the same section.
 10. For `broken_journey` or `journey_step_not_allowed`, correct the journey so
-    that its actor can follow it, or add the missing link when the
-    authoritative inputs justify it.
+    that its actor can follow it, through each of its optional steps and
+    without them, or add the missing link when the authoritative inputs
+    justify it. For `journey_not_from_entry`, start the journey where its
+    actor enters the application. For `journey_skips_sign_in`, add the
+    actor's sign-in screen as a step before the screen that needs it. For
+    `optional_journey_end`, make the first and last steps mandatory.
 11. Self-loop flows are valid for refreshes and in-place updates. Do not remove
     them solely because their origin and destination match.
 12. Use capabilities to declare user actions performed within a screen, and

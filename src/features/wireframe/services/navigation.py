@@ -1,7 +1,48 @@
-"""Navigation that follows from a skeleton without the LLM: links, access and sign-in detours."""
+"""Navigation that follows from a skeleton without the LLM: links, access, sign-in
+detours, and the flows that persistent navigation makes redundant."""
 
-from src.features.wireframe.domain_models.wireframe import Actor, UIScreenBase
+from loguru import logger
+
+from src.features.wireframe.domain_models.wireframe import (
+    Actor,
+    FlowTrigger,
+    NavigationFlowBase,
+    UIScreenBase,
+)
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
+
+
+def drop_redundant_flows(skeleton: WireframeSkeletonSpec) -> WireframeSkeletonSpec:
+    """Return the skeleton without the flows that repeat its persistent navigation.
+
+    A plain navigation flow to a screen that the origin's global or section
+    navigation already links to adds no link, and would be drawn twice.
+    Selecting, acting or submitting can land on a screen that is also in the
+    menu and still be a different interaction, so those flows are kept.
+    """
+    screens = {screen.id: screen for screen in skeleton.screens}
+    kept = [
+        flow for flow in skeleton.flows if not _repeats_persistent_link(flow, screens)
+    ]
+    if len(kept) == len(skeleton.flows):
+        return skeleton
+    logger.info(
+        "Dropped {} flows that repeat persistent navigation",
+        len(skeleton.flows) - len(kept),
+    )
+    return skeleton.model_copy(update={"flows": kept})
+
+
+def _repeats_persistent_link(
+    flow: NavigationFlowBase, screens: dict[str, UIScreenBase]
+) -> bool:
+    """Return whether a flow is plain navigation along a persistent link."""
+    origin = screens.get(flow.from_screen)
+    return (
+        origin is not None
+        and flow.trigger == FlowTrigger.navigation
+        and flow.to_screen in {*origin.global_navigation, *origin.section_navigation}
+    )
 
 
 class NavigationModel:
@@ -71,6 +112,25 @@ class NavigationModel:
             if (actor := self.actors.get(actor_id)) is not None
             and actor.sign_in_screen_id in self.screens
         }
+
+    def reachable_without_session(self) -> set[str]:
+        """Return the screens someone who has not signed in reaches from the entry.
+
+        Only public screens open; a link to any other screen leads to the
+        sign-in screens of the actors that screen allows, which are reached too.
+        """
+        reached: set[str] = set()
+        pending = [self.entry_screen_id] if self.entry_screen_id is not None else []
+        while pending:
+            screen_id = pending.pop()
+            screen = self.screens.get(screen_id)
+            if screen_id in reached or screen is None or not screen.is_public:
+                continue
+            reached.add(screen_id)
+            for target in self.links(screen_id):
+                pending.append(target)
+                pending.extend(self.sign_in_screens_for(target))
+        return reached
 
     def reachable_by(self, actor_id: str) -> set[str]:
         """Return the screens an actor reaches.

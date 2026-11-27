@@ -2,12 +2,18 @@
 
 from collections import Counter
 from collections.abc import Collection, Sequence
+from itertools import combinations
 
 from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.ui_types import ScreenPurpose
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
-from src.features.wireframe.domain_models.wireframe import TraceInputRef
+from src.features.wireframe.domain_models.wireframe import (
+    Actor,
+    FlowTrigger,
+    TraceInputRef,
+    UserJourney,
+)
 from src.features.wireframe.services.navigation import NavigationModel
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
@@ -93,11 +99,9 @@ def validate_skeleton_integrity(
                 )
             )
 
-    # Detect duplicate routes, semantically identical transitions and flows
-    # that repeat persistent navigation.
+    # Detect duplicate routes and semantically identical transitions.
     _validate_duplicate_routes(issues, skeleton)
     _validate_duplicate_flows(issues, skeleton)
-    _validate_redundant_flows(issues, skeleton)
 
     # Validate trace targets and their references to authoritative inputs.
     # Every screen must be traced to at least one requirement, user story or
@@ -527,32 +531,6 @@ def _validate_duplicate_flows(
             )
 
 
-def _validate_redundant_flows(
-    issues: list[WireframeValidationIssue], skeleton: WireframeSkeletonSpec
-) -> None:
-    """Report plain navigation flows that repeat a persistent link."""
-    screens = {screen.id: screen for screen in skeleton.screens}
-    for flow in skeleton.flows:
-        origin = screens.get(flow.from_screen)
-        # Selecting, acting or submitting can land on a screen that is also in the
-        # menu and still be a different interaction, so only plain navigation counts.
-        if origin is None or flow.trigger.value != "navigation":
-            continue
-        if flow.to_screen in {*origin.global_navigation, *origin.section_navigation}:
-            issues.append(
-                WireframeValidationIssue(
-                    code="redundant_flow",
-                    message=(
-                        f"Flow '{flow.id}' repeats the persistent navigation link "
-                        f"from '{flow.from_screen}' to '{flow.to_screen}'."
-                    ),
-                    severity="warning",
-                    entity_type="flow",
-                    entity_id=flow.id,
-                )
-            )
-
-
 def _validate_trace_inputs(
     issues: list[WireframeValidationIssue],
     trace_link_id: str,
@@ -612,7 +590,14 @@ def _validate_journeys(
     """Report journeys that cite undefined inputs or cannot be followed."""
     journeys = skeleton.information_architecture.journeys
     user_story_ids = {user_story.id for user_story in user_stories}
+    # Submitting a form, such as a registration, may sign the actor in on the way.
+    submissions = {
+        (flow.from_screen, flow.to_screen)
+        for flow in skeleton.flows
+        if flow.trigger == FlowTrigger.submission
+    }
     for journey in journeys:
+        screens = [step.screen_id for step in journey.steps]
         known_actor = journey.actor_id in navigation.actors
         if not known_actor:
             issues.append(
@@ -634,7 +619,7 @@ def _validate_journeys(
             if story_id not in user_story_ids
         ] + [
             f"undefined screen '{step}'"
-            for step in dict.fromkeys(journey.steps)
+            for step in dict.fromkeys(screens)
             if step not in navigation.screens
         ]
         for reference in unknown_references:
@@ -648,7 +633,7 @@ def _validate_journeys(
             )
 
         if known_actor:
-            for step in dict.fromkeys(journey.steps):
+            for step in dict.fromkeys(screens):
                 if step in navigation.screens and not navigation.can_open(
                     journey.actor_id, step
                 ):
@@ -665,24 +650,162 @@ def _validate_journeys(
                         )
                     )
 
-        for index in range(1, len(journey.steps)):
-            previous, step = journey.steps[index - 1], journey.steps[index]
-            if (
-                previous in navigation.screens
-                and step in navigation.screens
-                and not _steps_are_joined(navigation, journey.steps, index)
-            ):
+        if journey.steps[0].optional or journey.steps[-1].optional:
+            issues.append(
+                WireframeValidationIssue(
+                    code="optional_journey_end",
+                    message=(
+                        f"Journey '{journey.id}' marks its first or last step as "
+                        "optional, but a journey always goes through both."
+                    ),
+                    entity_type="journey",
+                    entity_id=journey.id,
+                )
+            )
+        if known_actor:
+            _validate_journey_start(issues, journey, navigation)
+
+        # The journey must hold however the actor follows it: through every
+        # optional step and skipping each combination of them.
+        broken: set[tuple[str, str]] = set()
+        skips_sign_in = False
+        for skipped, sequence in _journey_variants(journey):
+            when = (
+                " when it skips " + ", ".join(f"'{screen}'" for screen in skipped)
+                if skipped
+                else ""
+            )
+            for index in range(1, len(sequence)):
+                previous, step = sequence[index - 1], sequence[index]
+                if (
+                    previous in navigation.screens
+                    and step in navigation.screens
+                    and (previous, step) not in broken
+                    and not _steps_are_joined(navigation, sequence, index)
+                ):
+                    broken.add((previous, step))
+                    issues.append(
+                        WireframeValidationIssue(
+                            code="broken_journey",
+                            message=(
+                                f"Journey '{journey.id}' has no link from step "
+                                f"'{previous}' to step '{step}'{when}."
+                            ),
+                            entity_type="journey",
+                            entity_id=journey.id,
+                        )
+                    )
+            if not known_actor or skips_sign_in:
+                continue
+            unsigned = _screen_before_signing_in(
+                navigation, navigation.actors[journey.actor_id], sequence, submissions
+            )
+            if unsigned is not None:
+                skips_sign_in = True
                 issues.append(
                     WireframeValidationIssue(
-                        code="broken_journey",
+                        code="journey_skips_sign_in",
                         message=(
-                            f"Journey '{journey.id}' has no link from step "
-                            f"'{previous}' to step '{step}'."
+                            f"Journey '{journey.id}' reaches screen '{unsigned}' "
+                            f"before its actor signs in{when}."
                         ),
                         entity_type="journey",
                         entity_id=journey.id,
                     )
                 )
+
+
+def _validate_journey_start(
+    issues: list[WireframeValidationIssue],
+    journey: UserJourney,
+    navigation: NavigationModel,
+) -> None:
+    """Report a journey that does not start where its actor enters the application.
+
+    That is the entry screen, or the actor's own sign-in screen when the entry
+    does not lead to it, as with a back office signed in to on its own.
+    """
+    first = journey.steps[0].screen_id
+    entry = navigation.entry_screen_id
+    # A missing entry or an undefined first step is reported on its own.
+    if entry is None or first not in navigation.screens:
+        return
+    sign_in = navigation.actors[journey.actor_id].sign_in_screen_id
+    starts = [entry]
+    if sign_in is not None and sign_in not in navigation.reachable_without_session():
+        starts.append(sign_in)
+    if first in starts:
+        return
+    issues.append(
+        WireframeValidationIssue(
+            code="journey_not_from_entry",
+            message=(
+                f"Journey '{journey.id}' starts on screen '{first}', not where its "
+                "actor enters the application: "
+                + " or ".join(f"'{screen}'" for screen in starts)
+                + "."
+            ),
+            entity_type="journey",
+            entity_id=journey.id,
+        )
+    )
+
+
+def _journey_variants(journey: UserJourney) -> list[tuple[list[str], list[str]]]:
+    """Return each way of following a journey, with the optional steps it skips.
+
+    The first way goes through every step. The first and last steps are always
+    taken, even when marked optional, which is reported on its own.
+    """
+    optional = [
+        index
+        for index in range(1, len(journey.steps) - 1)
+        if journey.steps[index].optional
+    ]
+    variants = []
+    for count in range(len(optional) + 1):
+        for skipped in combinations(optional, count):
+            variants.append(
+                (
+                    [journey.steps[index].screen_id for index in skipped],
+                    [
+                        step.screen_id
+                        for index, step in enumerate(journey.steps)
+                        if index not in skipped
+                    ],
+                )
+            )
+    return variants
+
+
+def _screen_before_signing_in(
+    navigation: NavigationModel,
+    actor: Actor,
+    sequence: Sequence[str],
+    submissions: set[tuple[str, str]],
+) -> str | None:
+    """Return the first screen a journey reaches that needs its actor signed in, if
+    the actor has not signed in by then.
+
+    A journey starts without a session. The actor signs in by going through its
+    sign-in screen, or by submitting a form that leads straight to the screen,
+    as a registration may. An actor without an account never signs in, and
+    whether it can open a screen is reported on its own.
+    """
+    if actor.sign_in_screen_id is None:
+        return None
+    signed_in = False
+    for index, screen_id in enumerate(sequence):
+        screen = navigation.screens.get(screen_id)
+        if screen_id == actor.sign_in_screen_id:
+            signed_in = True
+        if screen is None or screen.is_public or signed_in:
+            continue
+        if index > 0 and (sequence[index - 1], screen_id) in submissions:
+            signed_in = True
+            continue
+        return screen_id
+    return None
 
 
 def _steps_are_joined(

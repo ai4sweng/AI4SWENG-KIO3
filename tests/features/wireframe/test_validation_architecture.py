@@ -11,6 +11,7 @@ from src.features.wireframe.domain_models.wireframe import (
     Section,
     TraceInputRef,
     UIScreenBase,
+    UserJourney,
     WireframeTraceLink,
 )
 from src.features.wireframe.services.integrity_validation import (
@@ -21,6 +22,7 @@ from tests.features.wireframe.factories import (
     REQUIREMENT_REF,
     Clinic,
     Shop,
+    journey_steps,
     make_architecture_screen,
     make_private_skeleton,
     make_shop_skeleton,
@@ -82,8 +84,16 @@ def change_actor(
 
 
 def change_journey(
-    skeleton: WireframeSkeletonSpec, journey_id: str, **changes
+    skeleton: WireframeSkeletonSpec,
+    journey_id: str,
+    *,
+    steps: Sequence[str] | None = None,
+    optional: tuple[str, ...] = (),
+    **changes,
 ) -> WireframeSkeletonSpec:
+    """Change one journey; its steps are given as screens, ``optional`` the optional ones."""
+    if steps is not None:
+        changes["steps"] = journey_steps(*steps, optional=optional)
     journeys = [
         journey.model_copy(update=changes) if journey.id == journey_id else journey
         for journey in skeleton.information_architecture.journeys
@@ -382,34 +392,6 @@ def test_section_navigation_stays_within_its_section():
     )
 
 
-def test_a_navigation_flow_that_repeats_the_header_is_redundant():
-    skeleton = make_shop_skeleton()
-    skeleton = skeleton.model_copy(
-        update={
-            "flows": [
-                *skeleton.flows,
-                navigation_flow("FLOW-009", Shop.PRODUCT, Shop.CATALOG),
-            ]
-        }
-    )
-
-    [issue] = validate(skeleton)
-
-    assert (issue.code, issue.severity, issue.entity_id) == (
-        "redundant_flow",
-        "warning",
-        "FLOW-009",
-    )
-
-
-def test_an_action_that_lands_on_a_header_screen_is_not_redundant():
-    # "Add to cart" goes to the cart, which the header also links to.
-    flow = next(flow for flow in make_shop_skeleton().flows if flow.id == "FLOW-002")
-
-    assert (flow.trigger.value, flow.to_screen) == ("action", Shop.CART)
-    assert "redundant_flow" not in codes(validate(make_shop_skeleton()))
-
-
 def test_a_screen_only_linked_from_another_actors_screens_is_unreachable():
     # The orders screen links to an administration report, but the
     # administrator never gets there from where signing in takes it.
@@ -483,28 +465,178 @@ def test_a_journey_cannot_go_through_a_screen_its_actor_cannot_open():
 
 def test_consecutive_steps_without_a_link_break_the_journey():
     skeleton = change_journey(
-        make_shop_skeleton(), "JRN-2", steps=[Shop.CATALOG, Shop.ORDERS]
+        make_shop_skeleton(), "JRN-2", steps=[Shop.CATALOG, Shop.REGISTER]
     )
 
     [issue] = validate(skeleton)
 
     assert issue.code == "broken_journey"
-    assert f"from step '{Shop.CATALOG}' to step '{Shop.ORDERS}'" in issue.message
+    assert f"from step '{Shop.CATALOG}' to step '{Shop.REGISTER}'" in issue.message
 
 
-def test_a_journey_that_starts_on_the_sign_in_screen_continues_where_asked():
-    # Opened directly, the sign-in screen leads to the customer's entry. The
-    # orders may also have been requested by their URL, which leads through
-    # the same sign-in screen.
-    to_entry = change_journey(
-        make_shop_skeleton(), "JRN-2", steps=[Shop.SIGN_IN, Shop.CATALOG]
+def test_a_journey_starts_where_its_actor_enters_the_application():
+    # The shop's entry is its catalog, and the catalog leads to the sign-in
+    # screen, so a customer's journey cannot start on either of the others.
+    from_product = change_journey(
+        make_shop_skeleton(), "JRN-1", steps=[Shop.PRODUCT, Shop.CART]
     )
-    by_url = change_journey(
+    from_sign_in = change_journey(
         make_shop_skeleton(), "JRN-2", steps=[Shop.SIGN_IN, Shop.ORDERS]
     )
 
-    assert validate(to_entry) == []
+    [issue] = validate(from_product)
+    assert issue.code == "journey_not_from_entry"
+    assert f"starts on screen '{Shop.PRODUCT}'" in issue.message
+    assert codes(validate(from_sign_in)) == {"journey_not_from_entry"}
+
+
+def test_an_actor_may_start_on_a_sign_in_screen_the_entry_does_not_lead_to():
+    # The administrator signs in to a back office of its own, which no screen
+    # of the shop links to.
+    skeleton = make_shop_skeleton()
+    administrator = Actor(
+        id="ACT-3",
+        name="Administrator",
+        description="Runs the shop.",
+        sign_in_screen_id="SCR-009",
+        after_sign_in_screen_id="SCR-010",
+    )
+    skeleton = change_architecture(
+        skeleton,
+        actors=[*skeleton.information_architecture.actors, administrator],
+        sections=[
+            *skeleton.information_architecture.sections,
+            Section(id="SEC-5", name="Administration", description="The back office."),
+        ],
+    )
+    skeleton = add_screens(
+        skeleton,
+        [
+            make_architecture_screen("SCR-009", "Admin sign in", "auth", "SEC-5", None),
+            make_architecture_screen(
+                "SCR-010", "Admin home", "dashboard", "SEC-5", ["ACT-3"]
+            ),
+        ],
+    )
+    skeleton = change_architecture(
+        skeleton,
+        journeys=[
+            *skeleton.information_architecture.journeys,
+            UserJourney(
+                id="JRN-3",
+                name="Open the back office",
+                actor_id="ACT-3",
+                user_story_ids=[Shop.ORDERS_STORY],
+                steps=journey_steps("SCR-009", "SCR-010"),
+            ),
+        ],
+    )
+
+    assert validate(skeleton) == []
+
+
+def test_in_a_private_application_a_journey_starts_on_the_sign_in_screen():
+    # Signing in takes the doctor to its schedule, and a patient record
+    # requested by its URL is reached through the same sign-in screen.
+    to_schedule = change_journey(
+        make_private_skeleton(), "JRN-1", steps=[Clinic.SIGN_IN, Clinic.SCHEDULE]
+    )
+    by_url = change_journey(
+        make_private_skeleton(), "JRN-1", steps=[Clinic.SIGN_IN, Clinic.PATIENT]
+    )
+
+    assert validate(to_schedule) == []
     assert validate(by_url) == []
+
+
+def test_a_journey_signs_in_before_a_screen_that_needs_it():
+    skeleton = change_journey(
+        make_shop_skeleton(), "JRN-2", steps=[Shop.CATALOG, Shop.ACCOUNT, Shop.ORDERS]
+    )
+
+    [issue] = validate(skeleton)
+
+    assert issue.code == "journey_skips_sign_in"
+    assert f"reaches screen '{Shop.ACCOUNT}' before" in issue.message
+
+
+def test_submitting_a_form_that_leads_to_a_private_screen_signs_the_actor_in():
+    # Registering from the catalog leads straight into the account.
+    skeleton = make_shop_skeleton()
+    skeleton = skeleton.model_copy(
+        update={
+            "flows": [
+                *skeleton.flows,
+                navigation_flow("FLOW-010", Shop.CATALOG, Shop.REGISTER),
+                NavigationFlowBase(
+                    id="FLOW-011",
+                    from_screen=Shop.REGISTER,
+                    to_screen=Shop.ACCOUNT,
+                    trigger="submission",
+                    trigger_label="Create the account",
+                ),
+            ]
+        }
+    )
+    skeleton = change_journey(
+        skeleton,
+        "JRN-2",
+        steps=[Shop.CATALOG, Shop.REGISTER, Shop.ACCOUNT, Shop.ORDERS],
+    )
+
+    assert validate(skeleton) == []
+
+
+def test_an_optional_step_may_be_skipped_when_the_steps_around_it_are_linked():
+    # The header takes the customer from the catalog straight to the cart.
+    skeleton = change_journey(
+        make_shop_skeleton(),
+        "JRN-1",
+        steps=[Shop.CATALOG, Shop.PRODUCT, Shop.CART, Shop.SIGN_IN, Shop.CHECKOUT],
+        optional=(Shop.PRODUCT,),
+    )
+
+    assert validate(skeleton) == []
+
+
+def test_an_optional_step_that_cannot_be_skipped_breaks_the_journey():
+    # Without the account, signing in would have to lead to the orders.
+    skeleton = change_journey(
+        make_shop_skeleton(),
+        "JRN-2",
+        steps=[Shop.CATALOG, Shop.SIGN_IN, Shop.ACCOUNT, Shop.ORDERS],
+        optional=(Shop.ACCOUNT,),
+    )
+
+    [issue] = validate(skeleton)
+
+    assert issue.code == "broken_journey"
+    assert issue.message.endswith(f"when it skips '{Shop.ACCOUNT}'.")
+
+
+def test_an_optional_sign_in_cannot_be_skipped():
+    skeleton = change_journey(
+        make_shop_skeleton(),
+        "JRN-1",
+        steps=[Shop.CATALOG, Shop.PRODUCT, Shop.CART, Shop.SIGN_IN, Shop.CHECKOUT],
+        optional=(Shop.SIGN_IN,),
+    )
+
+    [issue] = validate(skeleton)
+
+    assert issue.code == "journey_skips_sign_in"
+    assert issue.message.endswith(f"when it skips '{Shop.SIGN_IN}'.")
+
+
+def test_the_first_and_last_steps_of_a_journey_are_never_optional():
+    skeleton = change_journey(
+        make_shop_skeleton(),
+        "JRN-1",
+        steps=[Shop.CATALOG, Shop.PRODUCT, Shop.CART, Shop.SIGN_IN, Shop.CHECKOUT],
+        optional=(Shop.CHECKOUT,),
+    )
+
+    assert codes(validate(skeleton)) == {"optional_journey_end"}
 
 
 def test_after_a_detour_the_journey_continues_to_the_requested_screen():
@@ -526,8 +658,8 @@ def test_after_a_detour_the_journey_continues_to_the_requested_screen():
 
 
 def test_signing_in_on_purpose_returns_to_where_the_customer_was():
-    back = [Shop.PRODUCT, Shop.SIGN_IN, Shop.PRODUCT]
-    to_account = [Shop.PRODUCT, Shop.SIGN_IN, Shop.ACCOUNT]
+    back = [Shop.CATALOG, Shop.PRODUCT, Shop.SIGN_IN, Shop.PRODUCT]
+    to_account = [Shop.CATALOG, Shop.PRODUCT, Shop.SIGN_IN, Shop.ACCOUNT]
     returning = make_shop_skeleton()
     fixed = change_actor(returning, Shop.CUSTOMER, after_sign_in_screen_id=Shop.ACCOUNT)
 

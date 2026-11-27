@@ -17,6 +17,7 @@ from src.features.wireframe.domain_models.judgement import (
 from src.features.wireframe.domain_models.wireframe import (
     Actor,
     InformationArchitecture,
+    JourneyStep,
     NavigationFlowBase,
     Section,
     TraceInputRef,
@@ -70,6 +71,16 @@ def make_user_story_payload(**overrides: Any) -> dict[str, Any]:
     return {**fields, **overrides}
 
 
+def journey_steps(
+    *screen_ids: str, optional: tuple[str, ...] = ()
+) -> list[JourneyStep]:
+    """Steps through these screens, the ones listed in ``optional`` optional."""
+    return [
+        JourneyStep(screen_id=screen_id, optional=screen_id in optional)
+        for screen_id in screen_ids
+    ]
+
+
 def make_skeleton() -> WireframeSkeletonSpec:
     """A skeleton that passes every structural check for the payloads above."""
     catalog = UIScreenBase(
@@ -106,7 +117,7 @@ def make_skeleton() -> WireframeSkeletonSpec:
                 name="Find a product",
                 actor_id="ACT-1",
                 user_story_ids=[str(USER_STORY_ID)],
-                steps=[catalog.id, detail.id],
+                steps=journey_steps(catalog.id, detail.id),
             )
         ],
     )
@@ -271,21 +282,23 @@ def make_shop_skeleton() -> WireframeSkeletonSpec:
             Section(id=s.ACCESS_SECTION, name="Access", description="Sign in."),
         ],
         journeys=[
-            # The customer may not be signed in yet, so the journey goes through
-            # the sign-in detour on its way to the checkout.
+            # Journeys start without a session, so they go through the sign-in
+            # detour before the screens that need it.
             UserJourney(
                 id="JRN-1",
                 name="Buy a product",
                 actor_id=s.CUSTOMER,
                 user_story_ids=[s.BUY_STORY],
-                steps=[s.CATALOG, s.PRODUCT, s.CART, s.SIGN_IN, s.CHECKOUT],
+                steps=journey_steps(
+                    s.CATALOG, s.PRODUCT, s.CART, s.SIGN_IN, s.CHECKOUT
+                ),
             ),
             UserJourney(
                 id="JRN-2",
                 name="Follow my orders",
                 actor_id=s.CUSTOMER,
                 user_story_ids=[s.ORDERS_STORY],
-                steps=[s.CATALOG, s.ACCOUNT, s.ORDERS],
+                steps=journey_steps(s.CATALOG, s.SIGN_IN, s.ACCOUNT, s.ORDERS),
             ),
         ],
     )
@@ -311,6 +324,17 @@ def make_shop_skeleton() -> WireframeSkeletonSpec:
             )
             for index, screen in enumerate(screens, start=1)
         ],
+    )
+
+
+def make_redundant_flow() -> NavigationFlowBase:
+    """Plain navigation from the product to the catalog, which its header links to."""
+    return NavigationFlowBase(
+        id="FLOW-009",
+        from_screen=Shop.PRODUCT,
+        to_screen=Shop.CATALOG,
+        trigger="navigation",
+        trigger_label="Back to the catalog",
     )
 
 
@@ -366,7 +390,7 @@ def make_private_skeleton() -> WireframeSkeletonSpec:
                     name="See a patient of the day",
                     actor_id=c.DOCTOR,
                     user_story_ids=[c.SCHEDULE_STORY],
-                    steps=[c.SIGN_IN, c.SCHEDULE, c.PATIENT],
+                    steps=journey_steps(c.SIGN_IN, c.SCHEDULE, c.PATIENT),
                 )
             ],
         ),

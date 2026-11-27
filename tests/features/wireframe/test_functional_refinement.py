@@ -12,6 +12,7 @@ from src.features.wireframe.domain_models.wireframe import UIScreenBase
 from src.features.wireframe.services import functional_refinement
 from src.features.wireframe.services.prompting import build_functional_refinement_prompt
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
+from tests.features.wireframe.factories import Shop, make_shop_skeleton
 
 
 def make_context():
@@ -276,3 +277,10 @@ def test_functional_refinement_retries_after_a_provider_failure(monkeypatch):
 
     assert attempts == 2
     assert judgement == improved_judgement
+
+
+def test_the_refinement_sees_the_navigation_the_judge_counted():
+    prompt = build_functional_refinement_prompt(make_shop_skeleton(), [], [], [])
+
+    assert "# Derived Navigation" in prompt
+    assert f"goes through {Shop.SIGN_IN} and then on to the requested screen" in prompt

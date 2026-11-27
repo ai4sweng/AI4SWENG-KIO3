@@ -4,6 +4,7 @@ from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.services.skeleton import generate_skeleton
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
+from tests.features.wireframe.factories import make_redundant_flow, make_shop_skeleton
 
 
 class FakeLLM:
@@ -35,3 +36,14 @@ def test_generate_skeleton_builds_its_own_prompt():
     assert "REQ-001" in llm.prompt
     assert "US-001" in llm.prompt
     assert "WireframeSkeletonSpec" in llm.prompt
+
+
+def test_the_generated_skeleton_has_no_flows_that_repeat_its_navigation():
+    expected = make_shop_skeleton()
+    llm = FakeLLM(
+        expected.model_copy(update={"flows": [*expected.flows, make_redundant_flow()]})
+    )
+
+    skeleton = asyncio.run(generate_skeleton(llm, [], [], []))
+
+    assert skeleton.flows == expected.flows

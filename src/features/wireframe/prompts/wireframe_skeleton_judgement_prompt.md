@@ -63,15 +63,20 @@ Your response must conform to this JSON Schema:
    assessment `covered` when its primary user-facing goal is represented by an
    appropriate generic capability, feedback state, and navigation where it is
    required. A capability describes a family of interactions: do not require its
-   description to enumerate minor sub-actions, controls, or backend behavior.
+   description to enumerate minor sub-actions, controls, or backend behavior,
+   nor the values, page sizes or update timing a screen presents; the screen
+   detail stage represents them.
    Use `partially_covered` only when a distinct essential capability, feedback
    state, or navigation step is absent. Do not infer behavior from a screen
    name, purpose, note, or flow destination. Use `not_applicable` only when
-   the story's goal is a quality attribute of the system, such as speed,
-   capacity, or availability, and involves no behaviour the interface must
-   present. A story that needs a screen, flow, capability, or feedback state
-   is never `not_applicable`, even when that behaviour is absent: it is
-   `missing`.
+   the story's goal involves no behaviour the interface must present: a
+   quality attribute of the system, such as speed, capacity, or
+   availability, or an action the system carries out on its own outside the
+   interface, such as sending a message. When the interface presents part of
+   such a story, such as a confirmation that a message was sent, assess only
+   that part. A story that needs a screen, flow, capability, or feedback
+   state is never `not_applicable`, even when that behaviour is absent: it
+   is `missing`.
 2. Assess every requirement. Use `not_applicable` only when it can be fulfilled
    entirely outside the interface and needs no screen, flow, capability, or
    feedback state. Configuration, data management, permissions management, and
@@ -117,13 +122,17 @@ Your response must conform to this JSON Schema:
    application; any other screen requires signing in, and its allowed actors
    should be the ones the inputs give that functionality to. Report a screen
    whose access contradicts the inputs.
-10. Evaluate the user journeys. Each one should be a single end-to-end task of
-    its actor, start where the actor begins it, cite only the user stories its
-    own steps carry out, and not repeat another journey. An important task
-    described by the inputs should have one, unless it happens entirely on
-    the screen where the actor begins it. Cite the journeys concerned in `journey_ids`. A journey that cites
-    a user story its steps do not carry out is normally an `error`; other
-    journey issues are normally a `warning`.
+10. Evaluate the user journeys. Each one should follow one goal of its actor,
+    what the actor comes to the application to do, from where its actor
+    enters the application to where it reaches that goal. A goal is usually
+    larger than a user story, so a journey often completes several related
+    user stories. Each journey should cite the user stories its own steps
+    carry out, and only those, and neither repeat nor continue another
+    journey. A step marked optional is one the actor can skip. An important
+    goal described by the inputs should have a journey. Cite the journeys
+    concerned in `journey_ids`. A journey that cites a user story its steps
+    do not carry out is normally an `error`; other journey issues are
+    normally a `warning`.
 
 # Output
 Return one valid JSON object conforming to the WireframeJudgement schema. Do

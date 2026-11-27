@@ -238,11 +238,23 @@ class Section(StrictModel):
     ]
 
 
+class JourneyStep(StrictModel):
+    """One screen an actor goes through on a journey."""
+
+    screen_id: ScreenId = Field(description="Screen of this step.")
+    optional: bool = Field(
+        description=(
+            "Whether the actor can also carry out the task without this screen, "
+            "going straight from the step before it to the one after it."
+        )
+    )
+
+
 class UserJourney(StrictModel):
     """
-    End-to-end task an actor carries out across several screens, from where
-    they start to where they reach their goal, such as finding a product and
-    buying it. It usually completes several related user stories.
+    One goal of an actor, followed across several screens from where it enters
+    the application to where it reaches that goal, such as finding a product
+    and buying it. It usually completes several related user stories.
     """
 
     id: JourneyId
@@ -259,11 +271,11 @@ class UserJourney(StrictModel):
         default_factory=list,
         description="User stories this journey completes.",
     )
-    steps: list[ScreenId] = Field(
+    steps: list[JourneyStep] = Field(
         min_length=2,
         description=(
-            "Screens the actor goes through, in order, from where the journey "
-            "starts to where it ends."
+            "Steps the actor takes, in order, from where it enters the "
+            "application to where it reaches its goal."
         ),
     )
 

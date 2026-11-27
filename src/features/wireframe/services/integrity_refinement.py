@@ -8,6 +8,7 @@ from src.services.interfaces import ILLM
 from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
+from src.features.wireframe.services.navigation import drop_redundant_flows
 from src.features.wireframe.services.prompting import build_structural_refinement_prompt
 from src.features.wireframe.services.integrity_validation import (
     validate_skeleton_integrity,
@@ -45,7 +46,8 @@ async def refine_skeleton(
         requirements,
         user_stories,
     )
-    return await llm.generate_structured(prompt, WireframeSkeletonSpec)
+    candidate = await llm.generate_structured(prompt, WireframeSkeletonSpec)
+    return drop_redundant_flows(candidate)
 
 
 async def validate_and_refine_skeleton_integrity(

@@ -1,11 +1,15 @@
 """Tests for the navigation that follows from a skeleton without the LLM."""
 
-from src.features.wireframe.services.navigation import NavigationModel
+from src.features.wireframe.services.navigation import (
+    NavigationModel,
+    drop_redundant_flows,
+)
 from src.features.wireframe.services.prompting import render_derived_navigation
 from tests.features.wireframe.factories import (
     Clinic,
     Shop,
     make_private_skeleton,
+    make_redundant_flow,
     make_shop_skeleton,
 )
 
@@ -93,6 +97,15 @@ def test_in_a_private_application_the_actor_starts_from_its_sign_in_screen():
     }
 
 
+def test_without_a_session_the_entry_leads_to_public_screens_and_sign_in():
+    # The account in the header needs signing in, so it leads to the sign-in
+    # screen, but neither the account nor the checkout opens.
+    reached = NavigationModel(make_shop_skeleton()).reachable_without_session()
+
+    assert {Shop.CATALOG, Shop.PRODUCT, Shop.CART, Shop.SIGN_IN} <= reached
+    assert not reached & {Shop.CHECKOUT, Shop.ACCOUNT, Shop.ORDERS}
+
+
 def test_an_undefined_actor_reaches_nothing():
     assert NavigationModel(make_shop_skeleton()).reachable_by("ACT-404") == set()
 
@@ -135,3 +148,28 @@ def test_in_a_private_application_signing_in_leads_to_a_fixed_screen():
         f"- Signing in on {Clinic.SIGN_IN} as {Clinic.DOCTOR} (Doctor) leads to "
         f"{Clinic.SCHEDULE}."
     ) in text
+
+
+def test_a_navigation_flow_along_the_header_is_dropped():
+    skeleton = make_shop_skeleton()
+    skeleton = skeleton.model_copy(
+        update={"flows": [*skeleton.flows, make_redundant_flow()]}
+    )
+
+    assert drop_redundant_flows(skeleton).flows == make_shop_skeleton().flows
+
+
+def test_other_flows_are_kept():
+    # "Add to cart" is an action that lands on the cart, which the header also
+    # links to; "Proceed to checkout" is navigation the header does not give.
+    skeleton = make_shop_skeleton()
+    flows = {flow.id: flow for flow in skeleton.flows}
+    cart = next(screen for screen in skeleton.screens if screen.id == Shop.CART)
+
+    assert (flows["FLOW-002"].trigger.value, flows["FLOW-002"].to_screen) == (
+        "action",
+        Shop.CART,
+    )
+    assert flows["FLOW-003"].from_screen == Shop.CART
+    assert flows["FLOW-003"].to_screen not in cart.global_navigation
+    assert drop_redundant_flows(skeleton) == skeleton

@@ -193,18 +193,29 @@ For each user story:
 
 A user story may use screens that are also used by other user stories.
 
-Then group these paths into user journeys: the end-to-end tasks each
-actor carries out, from where they start to where they reach their goal.
-A journey goes through several screens and usually completes several
-related user stories, such as finding an item, reviewing it and acquiring
-it. A journey cites only the user stories its own steps carry out, and a
-user story may take part in more than one journey. A journey starts where
-the actor begins the task, such as the application's entry screen or
-where signing in takes the actor; a task carried out entirely on that
-screen is not a journey of its own, and a journey never adds steps only to
-become longer. User stories about
-qualities such as performance, availability or security describe no
-path, so they take part in no journey.
+Then group these paths into user journeys. A journey follows one goal of
+an actor, what the actor comes to the application to do, from where it
+enters the application to where it reaches that goal. A goal is usually
+larger than a user story: the journey goes through several screens and
+completes several related user stories, such as finding an item,
+reviewing it and acquiring it. A journey cites the user stories its own
+steps carry out, and only those; a user story may take part in more than
+one journey.
+
+A journey ends where its actor reaches its goal, not after a step or a
+user story on the way, so one goal is never split across several
+journeys. It starts on the application's entry screen, or on the actor's
+own sign-in screen when the entry does not lead to it, and goes through
+the public screens on the way and through a sign-in screen where the goal
+needs one. Mark a step as optional when the actor can also reach the goal
+without that screen; the first and last steps never are. A journey never
+adds steps only to become longer.
+
+User stories about qualities such as performance, availability or
+security describe no path, so they take part in no journey. Neither do
+user stories the system fulfils on its own, at a given time or on an
+event, such as sending a message: the skeleton represents only what the
+actor sees of them in the application, on the screens where it appears.
 
 Do not create separate screens merely because different user stories
 describe the same underlying functionality.
@@ -272,8 +283,9 @@ Check that:
 
 3. Every user story that describes a path is supported by the
    navigation, and every user journey can be followed through it.
-   Each journey is a distinct task: journeys do not repeat one another,
-   and each one cites only the user stories its steps carry out.
+   Each journey follows one whole, distinct goal: a goal is not split
+   across journeys, journeys do not repeat one another, and each one cites
+   the user stories its steps carry out, and only those.
 
 4. Every screen is reachable by an actor who can open it, from the
    application's entry screen or from where that actor signs in.

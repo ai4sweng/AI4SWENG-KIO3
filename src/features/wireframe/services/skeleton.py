@@ -5,6 +5,7 @@ from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.retrieval import UIRetrievalHit
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
+from src.features.wireframe.services.navigation import drop_redundant_flows
 from src.features.wireframe.services.prompting import build_skeleton_prompt
 
 
@@ -16,4 +17,5 @@ async def generate_skeleton(
 ) -> WireframeSkeletonSpec:
     """Build the initial prompt and generate one skeleton candidate."""
     prompt = build_skeleton_prompt(requirements, user_stories, hits)
-    return await llm.generate_structured(prompt, WireframeSkeletonSpec)
+    skeleton = await llm.generate_structured(prompt, WireframeSkeletonSpec)
+    return drop_redundant_flows(skeleton)
