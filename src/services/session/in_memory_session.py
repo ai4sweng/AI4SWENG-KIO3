@@ -16,10 +16,10 @@ class InMemorySession(ISession):
     def __init__(self) -> None:
         logger.warning("Using InMemorySession, mock implementation!")
 
-    def init_session(self) -> str:
-        session_id = str(uuid.uuid4())
-        _IN_MEMORY_SESSION[session_id] = {}
-        return session_id
+    def init_session(self, session_id: str | None = None) -> str:
+        resolved_id = session_id if session_id is not None else str(uuid.uuid4())
+        _IN_MEMORY_SESSION.setdefault(resolved_id, {})
+        return resolved_id
 
     def has_session(self, session_id: str) -> bool:
         return session_id in _IN_MEMORY_SESSION

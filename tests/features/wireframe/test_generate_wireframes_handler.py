@@ -113,5 +113,73 @@ async def test_handle_rejects_an_unsupported_provider(
     with pytest.raises(ValidationException) as exc_info:
         await handler.handle(_request(provider=provider))
 
-    assert exc_info.value.details == {"allowed": ["openai", "gemini"]}
+    assert exc_info.value.details == {"allowed": ["openai", "gemini", "groq", "ollama"]}
+    assert pipeline_calls == []
+
+
+@pytest.mark.asyncio
+async def test_handle_inherits_groq_from_default_llm_config(
+    pipeline_calls: list[GenerateWireframesIn],
+) -> None:
+    config = make_config(
+        OPENAI_API_KEY=None,
+        WIREFRAME_PROVIDER=None,
+        WIREFRAME_MODEL=None,
+        LLM_PROVIDER="groq",
+        LLM_MODEL="openai/gpt-oss-20b",
+        GROQ_API_KEY="gsk-test",
+    )
+    handler = GenerateWireframesHandler(config)
+
+    await handler.handle(_request())
+
+    [call] = pipeline_calls
+    assert (call.provider, call.model, call.api_key, call.base_url) == (
+        "groq",
+        "openai/gpt-oss-20b",
+        "gsk-test",
+        "https://api.groq.com/openai/v1",
+    )
+
+
+@pytest.mark.asyncio
+async def test_handle_inherits_ollama_without_any_api_key(
+    pipeline_calls: list[GenerateWireframesIn],
+) -> None:
+    config = make_config(
+        OPENAI_API_KEY=None,
+        GROQ_API_KEY=None,
+        WIREFRAME_PROVIDER=None,
+        WIREFRAME_MODEL=None,
+        LLM_PROVIDER="ollama",
+        LLM_MODEL="ministral-3:8b",
+        OLLAMA_BASE_URL="http://host.docker.internal:11434/",
+    )
+    handler = GenerateWireframesHandler(config)
+
+    await handler.handle(_request())
+
+    [call] = pipeline_calls
+    assert (call.provider, call.model, call.api_key, call.base_url) == (
+        "ollama",
+        "ministral-3:8b",
+        None,
+        "http://host.docker.internal:11434/v1",
+    )
+
+
+@pytest.mark.asyncio
+async def test_handle_rejects_groq_without_a_key(
+    pipeline_calls: list[GenerateWireframesIn],
+) -> None:
+    config = make_config(
+        OPENAI_API_KEY=None,
+        WIREFRAME_PROVIDER="groq",
+        GROQ_API_KEY=None,
+    )
+    handler = GenerateWireframesHandler(config)
+
+    with pytest.raises(ValidationException):
+        await handler.handle(_request())
+
     assert pipeline_calls == []

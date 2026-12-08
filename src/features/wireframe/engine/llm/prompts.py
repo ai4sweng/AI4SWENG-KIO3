@@ -25,8 +25,9 @@ if TYPE_CHECKING:
 def _schema_snippet() -> str:
     """Return a compact JSON Schema for WireframeSpec (lazy import to avoid circulars)."""
     from ..models.wireframe_model import WireframeSpec
+
     schema = WireframeSpec.model_json_schema()
-    return json.dumps(schema, indent=2)
+    return json.dumps(schema, separators=(",", ":"))
 
 
 def assemble_prompt(

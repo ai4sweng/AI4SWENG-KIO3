@@ -6,6 +6,9 @@ from sqlalchemy.engine import Connection
 from alembic import context
 from src.core.config import read_config
 from src.core.database import Base, engine
+from src.features.kio1_task import (
+    models as kio1_task_models,  # type: ignore # noqa: F401
+)
 from src.features.nf_requirement import (
     models as nf_requirement_models,  # type: ignore # noqa: F401
 )

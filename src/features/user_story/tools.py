@@ -1,3 +1,4 @@
+from src.core.config import read_config
 from src.kiotool import ToolDependencies, kiotool
 from src.features.user_story.handlers.evaluate_stories import EvaluateUserStoriesHandler
 from src.features.user_story.handlers.generate_stories import GenerateUserStoriesHandler
@@ -24,7 +25,8 @@ async def generate_user_stories(
     deps: ToolDependencies,
     session_id: str,
 ) -> GenerateUserStoriesOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = GenerateUserStoriesHandler(llm, deps.user_story_repo)
 
     text = deps.session.get_value(session_id, "text", str)
@@ -51,7 +53,8 @@ async def refine_user_stories(
     deps: ToolDependencies,
     session_id: str,
 ) -> GenerateUserStoriesOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = RefineUserStoriesHandler(llm, deps.user_story_repo)
 
     instruction = deps.session.get_value(session_id, "prompt", str)
@@ -82,7 +85,8 @@ async def generate_user_story_acceptance_criteria(
     deps: ToolDependencies,
     session_id: str,
 ) -> GenerateAcceptanceCriteriaAggregateOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = GenerateUserStoriesHandler(llm, deps.user_story_repo)
 
     user_stories = deps.session.get_value(session_id, "user_stories", list[UserStory])
@@ -118,7 +122,8 @@ async def evaluate_user_stories(
     deps: ToolDependencies,
     session_id: str,
 ) -> EvaluateUserStoriesAggregateOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = EvaluateUserStoriesHandler(llm)
 
     text = deps.session.get_value(session_id, "text", str)

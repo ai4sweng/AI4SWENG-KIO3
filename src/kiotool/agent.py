@@ -5,11 +5,13 @@ from functools import cache
 from typing import Any, Awaitable, Callable, Literal, ParamSpec, TypeVar
 
 from pydantic import BaseModel
-from pydantic_ai import Agent
+from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 
-from src.core.config import read_config
+from src.core.config import Config, read_config
+from src.core.exceptions.base import ValidationException
 from src.services.interfaces import (
     ILLMFactory,
     INFRequirementRepository,
@@ -17,6 +19,7 @@ from src.services.interfaces import (
     ISession,
     IUserStoryRepository,
 )
+from src.services.llms.groq import GROQ_OPENAI_BASE_URL
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -90,6 +93,48 @@ def discover_tools() -> None:
             raise
 
 
+def _build_planner_model(config: Config) -> OpenAIChatModel:
+    provider = (config.PLANNER_PROVIDER or config.LLM_PROVIDER).lower().strip()
+    model_name = (config.PLANNER_MODEL or config.LLM_MODEL).strip()
+
+    match provider:
+        case "groq":
+            if not config.GROQ_API_KEY:
+                raise ValidationException(
+                    message="Groq planner requires GROQ_API_KEY to be configured.",
+                    details={"provider": provider},
+                )
+            return OpenAIChatModel(
+                model_name,
+                provider=OpenAIProvider(
+                    base_url=GROQ_OPENAI_BASE_URL,
+                    api_key=config.GROQ_API_KEY,
+                ),
+            )
+        case "ollama":
+            return OpenAIChatModel(
+                model_name,
+                provider=OllamaProvider(
+                    base_url=f"{config.OLLAMA_BASE_URL.rstrip('/')}/v1",
+                ),
+            )
+        case "openai":
+            if not config.OPENAI_API_KEY:
+                raise ValidationException(
+                    message="OpenAI planner requires OPENAI_API_KEY to be configured.",
+                    details={"provider": provider},
+                )
+            return OpenAIChatModel(
+                model_name,
+                provider=OpenAIProvider(api_key=config.OPENAI_API_KEY),
+            )
+        case _:
+            raise ValidationException(
+                message=f"Planner provider {provider} is unsupported!",
+                details={"allowed": ["groq", "ollama", "openai"]},
+            )
+
+
 @cache
 def get_plan_agent() -> Agent[None, Any]:
     """Build the planning agent, lazily and exactly once, after tool discovery."""
@@ -97,17 +142,13 @@ def get_plan_agent() -> Agent[None, Any]:
 
     _ToolName = Literal[tuple(tool.name for tool in _TOOL_REGISTRY)]
 
-    model = OpenAIChatModel(
-        "gpt-5.5",
-        provider=OpenAIProvider(api_key=read_config().OPENAI_API_KEY),
-    )
+    model = _build_planner_model(read_config())
 
     return Agent(
         model,
-        output_type=list[_ToolName],
+        output_type=NativeOutput(list[_ToolName]),
         system_prompt="You are a planning assistant. Given a user request, produce a "
-        "step-by-step plan as a list of tool calls using ONLY the available tools listed below."
-        "If you cannot find useful tools for solving the user task, return the `unknown_tool` only."
-        ""
+        "step-by-step plan as a JSON list of tool name strings using ONLY the available tools listed below. "
+        "If you cannot find useful tools for solving the user task, return `unknown_tool` only.\n\n"
         f"{'\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY])}",
     )

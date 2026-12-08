@@ -1,3 +1,4 @@
+from src.core.config import read_config
 from src.features.requirement.generate_acceptance_criteria import (
     GenerateAcceptanceCriteriaHandler,
 )
@@ -27,7 +28,8 @@ async def generate_requirements(
     deps: ToolDependencies,
     session_id: str,
 ) -> RequirementsOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = GenerateRequirementsHandler(llm, deps.requirement_repo)
 
     text = deps.session.get_value(session_id, "text", str)
@@ -80,7 +82,8 @@ async def refine_functional_requirements(
     deps: ToolDependencies,
     session_id: str,
 ) -> RequirementsOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = RefineRequirementsHandler(llm, deps.requirement_repo)
 
     instruction = deps.session.get_value(session_id, "text", str)
@@ -116,7 +119,8 @@ async def generate_requirements_acceptance_criteria(
     deps: ToolDependencies,
     session_id: str,
 ) -> GenerateRequirementsAcceptanceCriteriaAggregateOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = GenerateAcceptanceCriteriaHandler(llm, deps.requirement_repo)
 
     requirements = deps.session.get_value(session_id, "requirements", list[Requirement])

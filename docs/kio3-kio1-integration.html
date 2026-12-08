@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIO3 ↔ KIO1 Integration Overview</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121931;
+      --surface-2: #192342;
+      --border: #26335c;
+      --text: #eef2ff;
+      --muted: #9aa7cc;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --radius: 14px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--sans);
+      background: radial-gradient(circle at 15% 0%, #162144 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+    }
+
+    /* Top Header & Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 16, 32, 0.85);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: white;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      padding: 6px 11px;
+      border-radius: 9px;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand span {
+      font-size: 12px;
+      color: var(--muted);
+      display: block;
+    }
+
+    nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .tab-btn.active {
+      color: var(--text);
+      background: var(--accent-soft);
+      border-color: rgba(96, 165, 250, 0.45);
+    }
+
+    /* Main Slide Container */
+    main {
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 28px 24px 80px;
+      flex: 1;
+    }
+
+    .slide { display: none; animation: fadeIn 0.2s ease; }
+    .slide.active { display: block; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .slide-header {
+      margin-bottom: 22px;
+    }
+
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .slide-header h2 {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .slide-header p {
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 780px;
+    }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
+    }
+    .pill-blue { background: var(--accent-soft); color: var(--accent); }
+    .pill-green { background: var(--green-soft); color: var(--green); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); }
+    .pill-rose { background: var(--rose-soft); color: var(--rose); }
+    .pill-purple { background: var(--purple-soft); color: var(--purple); }
+
+    /* Interactive Field Pills */
+    .field-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+
+    .field-bar-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-right: 4px;
+    }
+
+    .field-chip {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .field-chip:hover, .field-chip.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: #bfdbfe;
+    }
+
+    .field-explainer {
+      background: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(167, 139, 250, 0.10));
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .field-explainer strong {
+      font-family: var(--mono);
+      color: #93c5fd;
+    }
+
+    /* Code blocks */
+    pre.code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      background: #090e1c;
+      border: 1px solid #1f2b4d;
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: #cbd5e1;
+    }
+
+    .line {
+      display: block;
+      padding: 1px 6px;
+      margin: 0 -6px;
+      border-radius: 5px;
+      transition: background 0.15s ease;
+    }
+
+    .line.hl {
+      background: rgba(96, 165, 250, 0.22);
+      box-shadow: inset 3px 0 0 var(--accent);
+      color: #ffffff;
+    }
+
+    .k { color: #93c5fd; }
+    .s { color: #86efac; }
+    .b { color: #fbbf24; }
+    .c { color: #64748b; }
+
+    .toggle-group {
+      display: inline-flex;
+      background: #090e1c;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+    }
+
+    .toggle-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .toggle-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .rules-strip {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 900px) {
+      .rules-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .rule-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+    }
+
+    .rule-box .r-top {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 3px;
+    }
+
+    .rule-box .r-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Slide 2: Interactive 5-Step Pipeline */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 900px) {
+      .pipeline { grid-template-columns: 1fr; }
+    }
+
+    .step-node {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 14px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      position: relative;
+    }
+
+    .step-node:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    .step-node.active {
+      background: var(--surface-2);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.22);
+    }
+
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+
+    .step-node h3 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .step-node p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .step-detail {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+
+    .step-detail h3 {
+      font-size: 18px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .step-detail ul {
+      margin: 12px 0 14px 20px;
+      color: #dbe4ff;
+      font-size: 14px;
+    }
+
+    .step-detail li { margin-bottom: 6px; }
+
+    .file-tag {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: #090e1c;
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 7px;
+      color: #93c5fd;
+      display: inline-block;
+      margin-right: 6px;
+      margin-top: 4px;
+    }
+
+    /* Slide 3: Scope Lists */
+    .check-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .check-list li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      font-size: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0d1429;
+      border: 1px solid #1e2a4d;
+    }
+
+    .icon-ok { color: var(--green); font-weight: 800; flex-shrink: 0; }
+    .icon-later { color: var(--amber); font-weight: 800; flex-shrink: 0; }
+
+    /* Slide 4: Architecture Diagram */
+    .arch-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .net-box {
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      border: 1.5px dashed;
+    }
+
+    .net-shared {
+      background: rgba(96, 165, 250, 0.06);
+      border-color: rgba(96, 165, 250, 0.5);
+    }
+
+    .net-private {
+      background: rgba(167, 139, 250, 0.06);
+      border-color: rgba(167, 139, 250, 0.5);
+    }
+
+    .net-label {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .nodes-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .c-node {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px 15px;
+      min-width: 170px;
+    }
+
+    .c-node.highlight {
+      border-color: var(--green);
+      background: rgba(52, 211, 153, 0.1);
+    }
+
+    .c-node .c-name {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .c-node .c-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .arrow {
+      font-family: var(--mono);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    /* Slide 5: Metrics */
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+
+    .metric-val {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+
+    .metric-label {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    table.results {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    table.results th, table.results td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.results th {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Slide 6: Interactive Questions */
+    .q-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .q-card:hover { border-color: var(--accent); }
+    .q-card.checked { opacity: 0.65; border-color: var(--green); }
+
+    .q-box {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .q-card.checked .q-box {
+      background: var(--green);
+      border-color: var(--green);
+      color: #06281c;
+    }
+
+    /* Footer Controls */
+    footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(11, 16, 32, 0.9);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 10px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .nav-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-badge">KIO3 ↔ KIO1</div>
+    <div>
+      <h1>KIO3 Integration Walkthrough</h1>
+      <span>Starting Point (v1) · Contract, Implementation &amp; Verification</span>
+    </div>
+  </div>
+  <nav id="topNav">
+    <button class="tab-btn active" data-slide="0">1. KIO1 Payloads</button>
+    <button class="tab-btn" data-slide="1">2. How KIO3 Handles It</button>
+    <button class="tab-btn" data-slide="2">3. v1 Scope</button>
+    <button class="tab-btn" data-slide="3">4. Docker &amp; FORTH</button>
+    <button class="tab-btn" data-slide="4">5. Test Results</button>
+    <button class="tab-btn" data-slide="5">6. Meeting Agenda</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- SLIDE 1: KIO1 PAYLOADS -->
+  <section class="slide active" id="slide-0">
+    <div class="slide-header">
+      <div class="eyebrow">Starting Point · KIO Agent Contract v1</div>
+      <h2>Input &amp; Output Payloads Defined by KIO1</h2>
+      <p>KIO1 sends synchronous HTTP requests to <code>POST http://kio3:8000/tasks</code> and expects HTTP <code>200</code> only when finished, echoing all 5 correlation fields. Click any field below to see how KIO3 uses it.</p>
+    </div>
+
+    <div class="field-bar" id="fieldBar">
+      <span class="field-bar-label">Inspect field:</span>
+      <button class="field-chip active" data-field="workflow_id">workflow_id</button>
+      <button class="field-chip" data-field="capabilities">capability / capabilities</button>
+      <button class="field-chip" data-field="task">task</button>
+      <button class="field-chip" data-field="idempotency_key">idempotency_key</button>
+      <button class="field-chip" data-field="deadline_at">deadline_at</button>
+      <button class="field-chip" data-field="data_deps">data &amp; dependency_results</button>
+    </div>
+
+    <div class="field-explainer" id="fieldExplainer">
+      <div><strong>workflow_id</strong> — Used directly as KIO3's <code>session_id</code>, so multiple KIO1 steps in the same workflow share generated user stories and requirements automatically. Echoed back in the response.</div>
+      <span class="pill pill-green">Used in v1</span>
+    </div>
+
+    <div class="grid-2">
+      <!-- INPUT -->
+      <div class="card">
+        <div class="card-title">
+          <span>Input: KIO1 → KIO3</span>
+          <span class="pill pill-blue">POST /tasks</span>
+        </div>
+        <pre class="code" id="inputCode"><span class="line"><span class="c">// Headers: Content-Type: application/json</span></span>
+<span class="line" data-f="idempotency_key"><span class="c">//          Idempotency-Key: &lt;64-char sha256&gt;</span></span>
+<span class="line"><span class="c">//          Authorization: Bearer &lt;token&gt; (optional)</span></span>
+<span class="line">{</span>
+<span class="line">  <span class="k">"schema_version"</span>: <span class="s">"1.0"</span>,</span>
+<span class="line hl" data-f="workflow_id">  <span class="k">"workflow_id"</span>: <span class="s">"wf-123"</span>,</span>
+<span class="line">  <span class="k">"step_id"</span>: <span class="s">"s1"</span>,</span>
+<span class="line">  <span class="k">"agent_id"</span>: <span class="s">"KIO3"</span>,</span>
+<span class="line" data-f="capabilities">  <span class="k">"capability"</span>: <span class="s">"generate_user_stories"</span>,</span>
+<span class="line" data-f="capabilities">  <span class="k">"capabilities"</span>: [</span>
+<span class="line" data-f="capabilities">    <span class="s">"generate_user_stories"</span>,</span>
+<span class="line" data-f="capabilities">    <span class="s">"generate_acceptance_criteria"</span></span>
+<span class="line" data-f="capabilities">  ],</span>
+<span class="line" data-f="task">  <span class="k">"task"</span>: <span class="s">"A todo app to create and complete tasks."</span>,</span>
+<span class="line" data-f="data_deps">  <span class="k">"data"</span>: {},</span>
+<span class="line" data-f="data_deps">  <span class="k">"dependency_results"</span>: {},</span>
+<span class="line" data-f="idempotency_key">  <span class="k">"idempotency_key"</span>: <span class="s">"&lt;64-char SHA-256 hex&gt;"</span>,</span>
+<span class="line" data-f="deadline_at">  <span class="k">"deadline_at"</span>: <span class="s">"2026-12-04T12:01:00+00:00"</span></span>
+<span class="line">}</span></pre>
+      </div>
+
+      <!-- OUTPUT -->
+      <div class="card">
+        <div class="card-title">
+          <span>Output: KIO3 → KIO1</span>
+          <div class="toggle-group">
+            <button class="toggle-btn active" data-out="success">Success (200)</button>
+            <button class="toggle-btn" data-out="failed">Failure (200)</button>
+          </div>
+        </div>
+        <pre class="code" id="outputSuccess"><span class="line"><span class="c">// HTTP 200 OK — echoes all 5 correlation fields</span></span>
+<span class="line">{</span>
+<span class="line">  <span class="k">"schema_version"</span>: <span class="s">"1.0"</span>,</span>
+<span class="line hl" data-f="workflow_id">  <span class="k">"workflow_id"</span>: <span class="s">"wf-123"</span>,</span>
+<span class="line">  <span class="k">"step_id"</span>: <span class="s">"s1"</span>,</span>
+<span class="line">  <span class="k">"agent_id"</span>: <span class="s">"KIO3"</span>,</span>
+<span class="line" data-f="idempotency_key">  <span class="k">"idempotency_key"</span>: <span class="s">"&lt;same key as request&gt;"</span>,</span>
+<span class="line">  <span class="k">"status"</span>: <span class="s">"succeeded"</span>,</span>
+<span class="line">  <span class="k">"result"</span>: {</span>
+<span class="line hl" data-f="workflow_id">    <span class="k">"session_id"</span>: <span class="s">"wf-123"</span>,</span>
+<span class="line" data-f="capabilities">    <span class="k">"executed_plan"</span>: [</span>
+<span class="line" data-f="capabilities">      <span class="s">"generate_user_stories"</span>,</span>
+<span class="line" data-f="capabilities">      <span class="s">"generate_user_story_acceptance_criteria"</span></span>
+<span class="line" data-f="capabilities">    ],</span>
+<span class="line">    <span class="k">"user_stories"</span>: { <span class="k">"user_stories"</span>: [<span class="c">...</span>] },</span>
+<span class="line">    <span class="k">"acceptance_criteria"</span>: { <span class="k">"results"</span>: [<span class="c">...</span>] }</span>
+<span class="line">  }</span>
+<span class="line">}</span></pre>
+
+        <pre class="code" id="outputFailed" style="display:none"><span class="line"><span class="c">// Completed failures ALSO return HTTP 200 (not 500)</span></span>
+<span class="line">{</span>
+<span class="line">  <span class="k">"schema_version"</span>: <span class="s">"1.0"</span>,</span>
+<span class="line hl" data-f="workflow_id">  <span class="k">"workflow_id"</span>: <span class="s">"wf-123"</span>,</span>
+<span class="line">  <span class="k">"step_id"</span>: <span class="s">"s1"</span>,</span>
+<span class="line">  <span class="k">"agent_id"</span>: <span class="s">"KIO3"</span>,</span>
+<span class="line" data-f="idempotency_key">  <span class="k">"idempotency_key"</span>: <span class="s">"&lt;same key as request&gt;"</span>,</span>
+<span class="line">  <span class="k">"status"</span>: <span class="s">"failed"</span>,</span>
+<span class="line">  <span class="k">"error"</span>: {</span>
+<span class="line">    <span class="k">"code"</span>: <span class="s">"DEADLINE_EXCEEDED"</span>,</span>
+<span class="line">    <span class="k">"message"</span>: <span class="s">"Task exceeded deadline_at."</span>,</span>
+<span class="line">    <span class="k">"retryable"</span>: <span class="b">true</span></span>
+<span class="line">  }</span>
+<span class="line">}</span></pre>
+      </div>
+    </div>
+
+    <div class="rules-strip">
+      <div class="rule-box">
+        <div class="r-top">No Redirects</div>
+        <div class="r-sub">KIO1 rejects HTTP 307; <code>/tasks</code> and <code>/health</code> have no trailing slash.</div>
+      </div>
+      <div class="rule-box">
+        <div class="r-top">5 Echo Fields</div>
+        <div class="r-sub">schema_version, workflow_id, step_id, agent_id, idempotency_key.</div>
+      </div>
+      <div class="rule-box">
+        <div class="r-top">≤ 1 MiB Limit</div>
+        <div class="r-sub">Enforced on both incoming request and outgoing response.</div>
+      </div>
+      <div class="rule-box">
+        <div class="r-top">60s Timeout</div>
+        <div class="r-sub">Synchronous socket limit; KIO3 enforces <code>deadline_at</code> internally.</div>
+      </div>
+      <div class="rule-box">
+        <div class="r-top">No Payload Logs</div>
+        <div class="r-sub">Only metadata &amp; duration logged; never secrets or task text.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: 5-STEP IMPLEMENTATION -->
+  <section class="slide" id="slide-1">
+    <div class="slide-header">
+      <div class="eyebrow">What We Built</div>
+      <h2>Inside KIO3: 5 Simple Steps on Every <code>POST /tasks</code></h2>
+      <p>We kept KIO3's existing planning agent and tools untouched and added a thin, clean KIO1 adapter slice (<code>src/features/kio1_task/</code>). Click any step to inspect it.</p>
+    </div>
+
+    <div class="pipeline" id="pipeline">
+      <div class="step-node active" data-step="0">
+        <div class="step-num">1</div>
+        <h3>Validate Envelope</h3>
+        <p>Auth, JSON, size, correlation &amp; headers</p>
+      </div>
+      <div class="step-node" data-step="1">
+        <div class="step-num">2</div>
+        <h3>Idempotency Check</h3>
+        <p>PostgreSQL atomic reserve or instant replay</p>
+      </div>
+      <div class="step-node" data-step="2">
+        <div class="step-num">3</div>
+        <h3>Workflow Session</h3>
+        <p><code>session_id = workflow_id</code> + store <code>task</code></p>
+      </div>
+      <div class="step-node" data-step="3">
+        <div class="step-num">4</div>
+        <h3>Plan &amp; Run Tools</h3>
+        <p>Delegate to KIO3's <code>get_plan_agent()</code></p>
+      </div>
+      <div class="step-node" data-step="4">
+        <div class="step-num">5</div>
+        <h3>Save &amp; Reply 200</h3>
+        <p>Persist in Postgres &amp; return KIO1 JSON</p>
+      </div>
+    </div>
+
+    <div class="step-detail" id="stepDetail"></div>
+  </section>
+
+  <!-- SLIDE 3: V1 SCOPE -->
+  <section class="slide" id="slide-2">
+    <div class="slide-header">
+      <div class="eyebrow">Intentional Simplicity</div>
+      <h2>What Is Supported in v1 vs. Deferred</h2>
+      <p>Starting strictly with <code>task</code> + <code>capability</code>/<code>capabilities</code> keeps the integration easy to reason about, avoids guessing unagreed schemas, and satisfies 100% of KIO1's v1 protocol.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">
+          <span>Implemented Today (v1 Starting Point)</span>
+          <span class="pill pill-green">Ready</span>
+        </div>
+        <ul class="check-list">
+          <li><span class="icon-ok">✓</span><div><strong><code>POST /tasks</code> &amp; <code>GET /health</code></strong> — direct HTTP 200 routes (zero 307 redirects) matching <code>agents.dummy.json</code>.</div></li>
+          <li><span class="icon-ok">✓</span><div><strong><code>task</code> + <code>capability</code> / <code>capabilities</code></strong> — supports both single-capability and operator-edited multi-capability steps.</div></li>
+          <li><span class="icon-ok">✓</span><div><strong><code>workflow_id</code> as <code>session_id</code></strong> — multi-step KIO3 workflows automatically share generated user stories &amp; requirements.</div></li>
+          <li><span class="icon-ok">✓</span><div><strong>Existing KIO3 Planner &amp; Tools</strong> — reuses <code>get_plan_agent()</code> and all registered <code>@kiotool</code> capabilities (mapping <code>generate_acceptance_criteria</code> to KIO3's user-story / requirement AC tools).</div></li>
+          <li><span class="icon-ok">✓</span><div><strong>Durable PostgreSQL Idempotency</strong> — <code>kio1_task_execution</code> table + Alembic migration; replays duplicates in ~5 ms even after container restarts.</div></li>
+          <li><span class="icon-ok">✓</span><div><strong>Guardrails &amp; Auth</strong> — <code>deadline_at</code> enforcement, 1 MiB cap, optional <code>KIO1_BEARER_TOKEN</code>, metadata-only logging.</div></li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Intentionally Deferred (Needs Cross-KIO Agreement)</span>
+          <span class="pill pill-amber">Next Phase</span>
+        </div>
+        <ul class="check-list">
+          <li><span class="icon-later">→</span><div><strong>Structured <code>data</code> schemas</strong> — accepted in the request envelope and ignored for now until KIO1 and KIO3 agree on exact keys per capability.</div></li>
+          <li><span class="icon-later">→</span><div><strong>Parsing <code>dependency_results</code></strong> — accepted and ignored in v1; will be wired once upstream/downstream formats (KIO4 Architecture, KIO7 Code Gen) are standardized.</div></li>
+          <li><span class="icon-later">→</span><div><strong>Async job / status protocol</strong> — needed if heavy chains (e.g. wireframes + many acceptance criteria) exceed KIO1's 60-second synchronous timeout.</div></li>
+          <li><span class="icon-later">→</span><div><strong>Shared artifact store</strong> — needed only if future outputs (e.g. large wireframes) approach the 1 MiB JSON limit.</div></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: DOCKER & FORTH -->
+  <section class="slide" id="slide-3">
+    <div class="slide-header">
+      <div class="eyebrow">Deployment Architecture</div>
+      <h2>How KIO3 Replaces Dummy <code>kio3</code> on FORTH</h2>
+      <p>KIO3 runs as its own isolated Docker Compose stack (<code>docker/docker-compose.kio1.yml</code>). Only the FastAPI container joins <code>kio1-network</code> under DNS name <code>kio3</code>; Postgres stays private.</p>
+    </div>
+
+    <div class="arch-wrap">
+      <div class="net-box net-shared">
+        <div class="net-label">
+          <span style="color:var(--accent)">SHARED EXTERNAL NETWORK: kio1-network</span>
+          <span class="pill pill-blue">No public ports needed</span>
+        </div>
+        <div class="nodes-row">
+          <div class="c-node">
+            <div class="c-name">kio1 (Orchestrator)</div>
+            <div class="c-desc">Dispatches workflow DAGs</div>
+          </div>
+          <div class="arrow">── POST http://kio3:8000/tasks ──▶</div>
+          <div class="c-node highlight">
+            <div class="c-name" style="color:var(--green)">kio3 (Real FastAPI)</div>
+            <div class="c-desc">Replaces dummy kio3 · port 8000</div>
+          </div>
+          <div class="arrow">···</div>
+          <div class="c-node">
+            <div class="c-name">kio2, kio4 … kio13</div>
+            <div class="c-desc">Other KIOs / dummies</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="net-box net-private">
+        <div class="net-label">
+          <span style="color:var(--purple)">PRIVATE NETWORK: kio3-internal (isolated to KIO3 stack only)</span>
+          <span class="pill pill-purple">Unreachable by other KIOs</span>
+        </div>
+        <div class="nodes-row">
+          <div class="c-node highlight">
+            <div class="c-name" style="color:var(--green)">kio3</div>
+            <div class="c-desc">Reads/writes stories, reqs &amp; idempotency</div>
+          </div>
+          <div class="arrow">◀── SQL ──▶</div>
+          <div class="c-node">
+            <div class="c-name">kio3-kio1-postgres-db</div>
+            <div class="c-desc">PostgreSQL 18 · persistent volume</div>
+          </div>
+          <div class="arrow">◀── startup ──</div>
+          <div class="c-node">
+            <div class="c-name">kio3-kio1-migrate</div>
+            <div class="c-desc">One-shot <code>alembic upgrade head</code></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Deploying on FORTH (3 Commands)</span>
+          <span class="pill pill-green">Zero edits to KIO1</span>
+        </div>
+        <pre class="code"><span class="line"><span class="c"># 1. Stop Andrei's dummy kio3 container so DNS name `kio3` doesn't collide</span></span>
+<span class="line">docker stop kio-dummies-kio3-1</span>
+<span class="line"><span class="c"># 2. Create .env with OPENAI_API_KEY (+ optional KIO1_BEARER_TOKEN)</span></span>
+<span class="line"><span class="c"># 3. Launch KIO3 + Postgres + migrations on kio1-network</span></span>
+<span class="line">docker compose -f docker/docker-compose.kio1.yml up -d --build --wait</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: TEST RESULTS -->
+  <section class="slide" id="slide-4">
+    <div class="slide-header">
+      <div class="eyebrow">Verified End-to-End</div>
+      <h2>Automated &amp; Live Container Test Results</h2>
+      <p>Tested both with automated contract tests (<code>pytest</code>) and live inside Andrei's <code>kio1.dummy-kios</code> (<code>implements-server</code>) Docker network with real OpenAI LLM calls.</p>
+    </div>
+
+    <div class="grid-3" style="margin-bottom:18px;">
+      <div class="metric-card">
+        <div class="metric-val" style="color:var(--green)">109 / 109</div>
+        <div class="metric-label">Pytest unit &amp; KIO1 contract tests passing (0 warnings, ruff clean)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val" style="color:var(--accent)">3.6s – 6.0s</div>
+        <div class="metric-label">Live LLM step latency on Docker (well inside KIO1's 60s budget)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val" style="color:var(--purple)">&lt; 20 ms</div>
+        <div class="metric-label">Idempotency replay from Postgres — even after <code>docker restart kio3</code></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Live Container-to-Container Run on <code>kio1-network</code></span>
+        <span class="pill pill-green">All Checks Passed</span>
+      </div>
+      <table class="results">
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>Endpoint</th>
+            <th>Observed Result</th>
+            <th>Latency</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Health check (no redirect)</td>
+            <td><code>GET http://kio3:8000/health</code></td>
+            <td><code>200 {"status":"ok","agent_id":"KIO3"}</code></td>
+            <td>&lt; 2 ms</td>
+          </tr>
+          <tr>
+            <td>Step 1: <code>generate_user_stories</code></td>
+            <td><code>POST http://kio3:8000/tasks</code></td>
+            <td><code>succeeded</code> · 2 stories + ACs · <code>session_id="wf-live-e2e-001"</code></td>
+            <td>6.00 s</td>
+          </tr>
+          <tr>
+            <td>Duplicate Step 1 (same key)</td>
+            <td><code>POST http://kio3:8000/tasks</code></td>
+            <td>Instant replay · <code>exact_match=True</code> · 0 LLM calls</td>
+            <td>4.9 ms</td>
+          </tr>
+          <tr>
+            <td>Step 2: <code>generate_requirements</code></td>
+            <td><code>POST http://kio3:8000/tasks</code></td>
+            <td><code>succeeded</code> · reused <code>wf-live-e2e-001</code> · 2 requirements</td>
+            <td>3.58 s</td>
+          </tr>
+          <tr>
+            <td>Step 3: Forward to dummy KIO4</td>
+            <td><code>POST http://kio4:8000/tasks</code></td>
+            <td><code>succeeded</code> · dummy KIO4 logged 2,005-byte KIO3 output</td>
+            <td>1.7 ms</td>
+          </tr>
+          <tr>
+            <td>Replay after <code>docker restart kio3</code></td>
+            <td><code>POST http://kio3:8000/tasks</code></td>
+            <td>Replayed Steps 1 &amp; 2 straight from PostgreSQL</td>
+            <td>20 ms / &lt; 5 ms</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: MEETING AGENDA -->
+  <section class="slide" id="slide-5">
+    <div class="slide-header">
+      <div class="eyebrow">Discussion Points</div>
+      <h2>4 Decisions to Align on in the Meeting</h2>
+      <p>Click each item as you cover it during the call.</p>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <div class="q-card" onclick="this.classList.toggle('checked')">
+        <div class="q-box">✓</div>
+        <div>
+          <h3 style="font-size:15px; margin-bottom:4px;">1. FORTH Server Access (Option 1) &amp; Network Config</h3>
+          <p style="font-size:13.5px; color:var(--muted);">Request an SSH account on FORTH (with Docker Compose access) so our team deploys and maintains KIO3 directly. Confirm the deployed Docker network name (<code>kio1-network</code>) and whether KIO1 enables Bearer auth (<code>token_env</code>) for KIO3.</p>
+        </div>
+      </div>
+
+      <div class="q-card" onclick="this.classList.toggle('checked')">
+        <div class="q-box">✓</div>
+        <div>
+          <h3 style="font-size:15px; margin-bottom:4px;">2. 60-Second Synchronous Timeout</h3>
+          <p style="font-size:13.5px; color:var(--muted);">Single steps finish in ~4–6s, but larger prompts or chained multi-capability steps (e.g. stories + ACs + requirements + wireframes in one call) can exceed 60s. Ask whether KIO1 can raise the per-agent timeout or when an async job/polling protocol is planned.</p>
+        </div>
+      </div>
+
+      <div class="q-card" onclick="this.classList.toggle('checked')">
+        <div class="q-box">✓</div>
+        <div>
+          <h3 style="font-size:15px; margin-bottom:4px;">3. Aligning <code>capabilities.json</code></h3>
+          <p style="font-size:13.5px; color:var(--muted);">Confirm whether KIO1 should keep <code>generate_acceptance_criteria</code> unified (which KIO3 maps automatically) or split it into user-story vs. requirement ACs, and whether to expose <code>refine_functional_requirements</code> / <code>refine_non_functional_requirements</code>.</p>
+        </div>
+      </div>
+
+      <div class="q-card" onclick="this.classList.toggle('checked')">
+        <div class="q-box">✓</div>
+        <div>
+          <h3 style="font-size:15px; margin-bottom:4px;">4. Cross-KIO <code>data</code> &amp; <code>result</code> Schemas (Phase 2)</h3>
+          <p style="font-size:13.5px; color:var(--muted);">v1 intentionally uses only <code>task</code> + <code>capabilities</code> + <code>workflow_id</code>. Next step: agree with KIO4 (Architecture) and KIO7 (Code Generation) on shared JSON structures for <code>data</code> and <code>dependency_results</code>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div>Use <strong>← / →</strong> arrow keys or top tabs to navigate</div>
+  <div class="nav-controls">
+    <span id="slideCounter">Slide 1 / 6</span>
+    <button class="btn" id="prevBtn">← Previous</button>
+    <button class="btn" id="nextBtn">Next →</button>
+  </div>
+</footer>
+
+<script>
+  // Slide navigation
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const counter = document.getElementById('slideCounter');
+  let current = 0;
+
+  function showSlide(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    tabs.forEach((t, i) => t.classList.toggle('active', i === current));
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === slides.length - 1;
+    counter.textContent = `Slide ${current + 1} / ${slides.length}`;
+  }
+
+  tabs.forEach(btn => btn.addEventListener('click', () => showSlide(Number(btn.dataset.slide))));
+  prevBtn.addEventListener('click', () => showSlide(current - 1));
+  nextBtn.addEventListener('click', () => showSlide(current + 1));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') showSlide(current + 1);
+    if (e.key === 'ArrowLeft') showSlide(current - 1);
+  });
+
+  // Slide 1: Interactive field inspector
+  const fieldInfo = {
+    workflow_id: {
+      text: '<strong>workflow_id</strong> — Used directly as KIO3\'s <code>session_id</code>, so multiple KIO1 steps in the same workflow share generated user stories and requirements automatically. Echoed back in the response.',
+      badge: '<span class="pill pill-green">Used in v1</span>'
+    },
+    capabilities: {
+      text: '<strong>capability / capabilities</strong> — Validated against KIO3\'s supported list. If KIO1 sends an operator-edited <code>capabilities</code> array, KIO3 passes the full list to its planning agent (and maps <code>generate_acceptance_criteria</code> to KIO3\'s user-story / requirement AC tools).',
+      badge: '<span class="pill pill-green">Used in v1</span>'
+    },
+    task: {
+      text: '<strong>task</strong> — Stored in the workflow session (<code>prompt</code>, and <code>text</code> on the first step) and passed directly to KIO3\'s planning agent alongside the requested capabilities.',
+      badge: '<span class="pill pill-green">Used in v1</span>'
+    },
+    idempotency_key: {
+      text: '<strong>idempotency_key</strong> — Must match the <code>Idempotency-Key</code> HTTP header. Stored as the primary key in PostgreSQL (<code>kio1_task_execution</code>) so retries replay the saved JSON response without calling OpenAI again.',
+      badge: '<span class="pill pill-green">Persisted in Postgres</span>'
+    },
+    deadline_at: {
+      text: '<strong>deadline_at</strong> — UTC ISO-8601 timestamp enforced before planning and before/during each tool call. If expired, KIO3 returns HTTP 200 with <code>status="failed"</code> and <code>code="DEADLINE_EXCEEDED"</code>.',
+      badge: '<span class="pill pill-green">Enforced in v1</span>'
+    },
+    data_deps: {
+      text: '<strong>data &amp; dependency_results</strong> — Accepted in the KIO1 v1 envelope (and included in the idempotency hash), but intentionally <strong>ignored</strong> in our v1 starting point until cross-KIO schemas are agreed upon.',
+      badge: '<span class="pill pill-amber">Deferred to Phase 2</span>'
+    }
+  };
+
+  document.querySelectorAll('.field-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const key = chip.dataset.field;
+      document.querySelectorAll('.field-chip').forEach(c => c.classList.toggle('active', c === chip));
+      const info = fieldInfo[key];
+      document.getElementById('fieldExplainer').innerHTML = `<div>${info.text}</div>${info.badge}`;
+      document.querySelectorAll('#slide-0 .line').forEach(line => {
+        line.classList.toggle('hl', line.dataset.f === key);
+      });
+    });
+  });
+
+  // Slide 1: Success / Failure output toggle
+  document.querySelectorAll('.toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.toggle-btn').forEach(b => b.classList.toggle('active', b === btn));
+      const isSuccess = btn.dataset.out === 'success';
+      document.getElementById('outputSuccess').style.display = isSuccess ? 'block' : 'none';
+      document.getElementById('outputFailed').style.display = isSuccess ? 'none' : 'block';
+    });
+  });
+
+  // Slide 2: Interactive 5-step detail panel
+  const stepsData = [
+    {
+      title: 'Step 1 — Validate the KIO1 HTTP Envelope',
+      pill: '<span class="pill pill-blue">HTTP Framing</span>',
+      bullets: [
+        'If <code>KIO1_BEARER_TOKEN</code> is configured in <code>.env</code>, verifies <code>Authorization: Bearer &lt;token&gt;</code> (optional — off by default for local testing).',
+        'Checks <code>Content-Type: application/json</code> (415) and body size between 1 byte and 1 MiB (400 / 413).',
+        'Validates all 5 correlation fields, <code>schema_version == "1.0"</code>, <code>agent_id == "KIO3"</code>, exact match with <code>Idempotency-Key</code> header, and rejects any <code>endpoint</code> field.',
+        'Validates requested <code>capability</code> / <code>capabilities</code> and parses UTC <code>deadline_at</code>.'
+      ],
+      files: ['src/features/kio1_task/router.py', 'src/features/kio1_task/schemas.py', 'src/core/config.py']
+    },
+    {
+      title: 'Step 2 — Durable PostgreSQL Idempotency',
+      pill: '<span class="pill pill-purple">kio1_task_execution</span>',
+      bullets: [
+        'Computes a SHA-256 <code>request_hash</code> of semantic inputs (excluding the changing <code>deadline_at</code>).',
+        'Atomically inserts <code>(idempotency_key, status="in_progress")</code> in its own short committed Postgres transaction (<code>INSERT ... ON CONFLICT DO NOTHING</code>).',
+        '<strong>Already finished?</strong> Immediately replays the saved JSON response (~5 ms, zero LLM calls, works across container restarts).',
+        '<strong>Still running?</strong> Returns HTTP <code>409 Conflict</code> so duplicate LLM runs never execute concurrently.',
+        '<strong>Same key, different payload?</strong> Returns HTTP 200 with <code>status="failed"</code>, <code>code="IDEMPOTENCY_CONFLICT"</code>.'
+      ],
+      files: ['src/features/kio1_task/models.py', 'src/services/repositories/kio1_task_repository.py', 'alembic/versions/a1f4c9e2b7d0_create_kio1_task_execution.py']
+    },
+    {
+      title: 'Step 3 — Open / Reuse Session Keyed by workflow_id',
+      pill: '<span class="pill pill-green">workflow_id → session_id</span>',
+      bullets: [
+        'Calls <code>session.init_session(workflow_id)</code> if this is the first step in the workflow; otherwise reuses the existing session.',
+        'Stores <code>request.task</code> into <code>session["prompt"]</code> (used by refinement tools).',
+        'Stores <code>request.task</code> into <code>session["text"]</code> on the first step so subsequent steps (e.g. requirements generation) keep the original software description.',
+        'Leaves <code>data</code> and <code>dependency_results</code> untouched in v1.'
+      ],
+      files: ['src/services/session/in_memory_session.py', 'src/features/kio1_task/controller.py']
+    },
+    {
+      title: 'Step 4 — Delegate to KIO3\'s Existing Planner & Tools',
+      pill: '<span class="pill pill-blue">get_plan_agent()</span>',
+      bullets: [
+        'Builds a minimal 2-line prompt containing only <code>Requested capabilities</code> and <code>Task</code> (plus a 1-line note mapping <code>generate_acceptance_criteria</code> to KIO3\'s user-story and/or requirement AC tools).',
+        'Runs KIO3\'s existing <code>get_plan_agent()</code> to get the ordered list of KIO3 <code>@kiotool</code> names.',
+        'Executes each planned tool from <code>TOOL_MAP</code> on <code>session_id = workflow_id</code>, checking remaining time before every step via <code>asyncio.wait_for</code>.'
+      ],
+      files: ['src/features/kio1_task/controller.py', 'src/kiotool/agent.py']
+    },
+    {
+      title: 'Step 5 — Enforce Size Cap, Persist & Return HTTP 200',
+      pill: '<span class="pill pill-green">Correlated Reply</span>',
+      bullets: [
+        'Collects tool outputs into <code>result</code> (<code>session_id</code>, <code>executed_plan</code>, <code>user_stories</code>, <code>requirements</code>, <code>nf_requirements</code>, <code>acceptance_criteria</code>, <code>evaluation</code>, <code>wireframes</code>).',
+        'Verifies serialized JSON is ≤ 1 MiB (otherwise returns <code>status="failed"</code>, <code>code="RESPONSE_TOO_LARGE"</code>).',
+        'Saves final status + JSON payload into PostgreSQL <code>kio1_task_execution</code>.',
+        'Logs only safe metadata (<code>workflow_id</code>, <code>step_id</code>, <code>agent_id</code>, <code>status</code>, <code>duration_ms</code>) and returns HTTP 200.'
+      ],
+      files: ['src/features/kio1_task/controller.py', 'src/features/health/router.py']
+    }
+  ];
+
+  function renderStep(idx) {
+    const s = stepsData[idx];
+    document.querySelectorAll('.step-node').forEach((n, i) => n.classList.toggle('active', i === idx));
+    document.getElementById('stepDetail').innerHTML = `
+      <h3>${s.title} ${s.pill}</h3>
+      <ul>${s.bullets.map(b => `<li>${b}</li>`).join('')}</ul>
+      <div>${s.files.map(f => `<span class="file-tag">${f}</span>`).join('')}</div>
+    `;
+  }
+
+  document.querySelectorAll('.step-node').forEach(node => {
+    node.addEventListener('click', () => renderStep(Number(node.dataset.step)));
+  });
+  renderStep(0);
+</script>
+</body>
+</html>

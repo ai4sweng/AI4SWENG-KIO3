@@ -1,7 +1,8 @@
-from typing import Protocol, Type, TypeVar
+from typing import Any, Protocol, Type, TypeVar
 
 from pydantic import BaseModel
 
+from src.features.kio1_task.models import Kio1TaskExecution
 from src.features.nf_requirement.models import NFRequirement
 from src.features.requirement.models import Requirement
 from src.features.user_story.models import UserStory
@@ -21,7 +22,7 @@ class ILLMFactory(Protocol):
 
 
 class ISession(Protocol):
-    def init_session(self) -> str: ...
+    def init_session(self, session_id: str | None = None) -> str: ...
     def has_session(self, session_id: str) -> bool: ...
     def store_value(self, session_id: str, key: str, value: object) -> None: ...
     def get_value(self, session_id: str, key: str, t: Type[T]) -> T: ...
@@ -48,3 +49,16 @@ class INFRequirementRepository(Protocol):
         self, nf_requirement_id: int, data: dict
     ) -> NFRequirement | None: ...
     async def delete(self, nf_requirement_id: int) -> bool: ...
+
+
+class IKio1TaskRepository(Protocol):
+    async def reserve(
+        self, execution: Kio1TaskExecution
+    ) -> tuple[bool, Kio1TaskExecution]: ...
+    async def complete(
+        self,
+        idempotency_key: str,
+        status: str,
+        response_payload: dict[str, Any],
+    ) -> None: ...
+    async def get(self, idempotency_key: str) -> Kio1TaskExecution | None: ...

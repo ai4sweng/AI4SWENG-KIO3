@@ -27,10 +27,11 @@ class PipelineConfig:
     run_id: str | None = None
 
     # LLM settings
-    provider: str = "gemini"  # gemini | openai | huggingface
+    provider: str = "gemini"  # gemini | openai | groq | ollama | huggingface
     model_name: str = "gemini-2.5-flash"
     temperature: float = 0.4  # lower than ArchPlanner — less creative needed
     api_key: str | None = field(default=None, repr=False)  # keep keys out of logs
+    base_url: str | None = None
     n_candidates: int = 1  # wireframes benefit less from diversity
 
     # Generation constraints

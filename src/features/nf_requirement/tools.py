@@ -1,3 +1,4 @@
+from src.core.config import read_config
 from src.features.nf_requirement.generate_nf_requirements import (
     GenerateNFRequirementsHandler,
 )
@@ -27,7 +28,8 @@ async def generate_nf_requirements(
     deps: ToolDependencies,
     session_id: str,
 ) -> NFRequirementsOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = GenerateNFRequirementsHandler(llm, deps.nf_requirement_repo)
 
     text = deps.session.get_value(session_id, "text", str)
@@ -84,7 +86,8 @@ async def refine_non_functional_requirements(
     deps: ToolDependencies,
     session_id: str,
 ) -> NFRequirementsOut:
-    llm = deps.llm_factory.get("openai", "gpt-5.4-mini")
+    config = read_config()
+    llm = deps.llm_factory.get(config.LLM_PROVIDER, config.LLM_MODEL)
     handler = RefineNFRequirementsHandler(llm, deps.nf_requirement_repo)
 
     instruction = deps.session.get_value(session_id, "text", str)

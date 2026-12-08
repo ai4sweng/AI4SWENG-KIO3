@@ -76,7 +76,27 @@ def run_pipeline(
     from ..llm.client import GeminiClient, OpenAIClient, HuggingFaceClient
 
     if config.provider == "openai":
-        client = OpenAIClient(model_name=config.model_name, api_key=config.api_key)
+        client = OpenAIClient(
+            model_name=config.model_name,
+            api_key=config.api_key,
+            base_url=config.base_url,
+        )
+    elif config.provider == "groq":
+        client = OpenAIClient(
+            model_name=config.model_name,
+            api_key=config.api_key,
+            base_url=config.base_url or "https://api.groq.com/openai/v1",
+            schema_mode="none",
+            supports_n=False,
+        )
+    elif config.provider == "ollama":
+        client = OpenAIClient(
+            model_name=config.model_name,
+            api_key=config.api_key or "ollama",
+            base_url=config.base_url or "http://localhost:11434/v1",
+            schema_mode="json_schema",
+            supports_n=False,
+        )
     elif config.provider == "huggingface":
         client = HuggingFaceClient(model_name=config.model_name, api_key=config.api_key)
     else:

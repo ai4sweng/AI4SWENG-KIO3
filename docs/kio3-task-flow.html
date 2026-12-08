@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIO3 POST /tasks — Step-by-Step Walkthrough</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --code-bg: #0f172a;
+      --code-ink: #e2e8f0;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 18px;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 840px;
+    }
+
+    /* Top Header */
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .title-group h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .title-group p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Scenario Switcher */
+    .seg {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .seg button.active {
+      background: #ffffff;
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
+
+    /* Stepper */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 680px) {
+      .stepper { grid-template-columns: repeat(3, 1fr); }
+    }
+    .step-pill {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .step-pill:hover { border-color: var(--accent); }
+    .step-pill.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .step-pill.done {
+      border-color: #a7f3d0;
+      background: var(--green-soft);
+    }
+    .step-pill.skipped {
+      opacity: 0.48;
+      border-style: dashed;
+    }
+    .step-pill .sp-num {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .step-pill.active .sp-num { color: var(--accent); }
+    .step-pill.done .sp-num { color: var(--green); }
+    .step-pill .sp-lbl {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Main Card (ONE at a time) */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 28px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+      min-height: 410px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      animation: fadeSlide 0.18s ease;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .card-kicker {
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .card-head h2 {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #bfdbfe;
+    }
+    .badge.green { background: var(--green-soft); color: var(--green); border-color: #a7f3d0; }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); border-color: #fde68a; }
+
+    .card-desc {
+      font-size: 14px;
+      color: #475569;
+      margin-bottom: 16px;
+    }
+
+    /* Live controls inside Step 1 */
+    .controls {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .controls-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .cap-chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 240px;
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      color: var(--ink);
+    }
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    /* Code & Prompt blocks */
+    pre {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    .prompt-box {
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.65;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid var(--accent);
+      color: #0f172a;
+      border-radius: 10px;
+      padding: 14px 16px;
+      white-space: pre-wrap;
+    }
+
+    .plan-pill {
+      margin-top: 14px;
+      background: var(--green-soft);
+      border: 1px solid #a7f3d0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      color: #065f46;
+    }
+    .plan-pill code {
+      background: #ffffff;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+
+    .skip-banner {
+      background: var(--amber-soft);
+      border: 1px solid #fde68a;
+      border-radius: 10px;
+      padding: 18px 20px;
+      color: #92400e;
+      font-size: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 13px;
+      border-bottom: 1px solid var(--border);
+    }
+    tr:last-child td { border-bottom: none; }
+    th {
+      background: #f8fafc;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: #f1f5f9;
+      padding: 2px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+
+    /* Footer inside card */
+    .card-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .nav-btns {
+      display: flex;
+      gap: 8px;
+    }
+    .btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--ink);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn.primary:hover:not(:disabled) { background: #1d4ed8; color: #ffffff; }
+    .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="top">
+    <div class="title-group">
+      <h1>KIO3 <code>POST /tasks</code> Walkthrough</h1>
+      <p>How KIO1's payload turns into a KIO3 planner prompt, tool run, and HTTP 200 response</p>
+    </div>
+    <div class="seg" id="scenSeg">
+      <button class="active" data-scen="step1">Step 1 (Fresh)</button>
+      <button data-scen="step2">Step 2 (Same wf-123)</button>
+      <button data-scen="replay">Duplicate (Replay)</button>
+    </div>
+  </div>
+
+  <div class="stepper" id="stepper"></div>
+
+  <div class="card" id="card">
+    <div id="cardContent"></div>
+    <div class="card-foot">
+      <span class="hint">Tip: Use <strong>← / →</strong> arrow keys or click any step above</span>
+      <div class="nav-btns">
+        <button class="btn" id="prevBtn">← Previous</button>
+        <button class="btn primary" id="nextBtn">Next Step →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STEP_META = [
+    { label: 'KIO1 Input', file: 'router.py' },
+    { label: 'Idempotency', file: 'kio1_task_repository.py' },
+    { label: 'Session', file: 'in_memory_session.py' },
+    { label: 'Build Prompt', file: 'controller.py' },
+    { label: 'Run Tools', file: 'TOOL_MAP' },
+    { label: 'HTTP 200', file: 'controller.py' }
+  ];
+
+  const TOOL_META = {
+    generate_user_stories: { reads: 'text', writes: 'user_stories', key: 'user_stories' },
+    generate_user_story_acceptance_criteria: { reads: 'user_stories, text (optional context)', writes: '— (updates DB)', key: 'acceptance_criteria' },
+    generate_requirements: { reads: 'text, user_stories', writes: 'requirements', key: 'requirements' },
+    generate_requirements_acceptance_criteria: { reads: 'requirements, text (optional context)', writes: 'requirements', key: 'requirements_acceptance_criteria' },
+    generate_nf_requirements: { reads: 'text', writes: 'nf_requirements', key: 'nf_requirements' },
+    generate_wireframes: { reads: 'requirements', writes: 'wireframes', key: 'wireframes' }
+  };
+
+  let scenario = 'step1';
+  let stepIdx = 0;
+  let selectedCaps = ['generate_user_stories', 'generate_acceptance_criteria'];
+  let taskText = 'A todo app where users can create tasks and mark them done.';
+
+  function simulatePlan(caps, hasStories, hasReqs) {
+    const plan = [];
+    const add = t => { if (!plan.includes(t)) plan.push(t); };
+    const wantStories = caps.includes('generate_user_stories');
+    const wantReqs = caps.includes('generate_requirements');
+    const wantAC = caps.includes('generate_acceptance_criteria');
+    const wantNFR = caps.includes('generate_nf_requirements');
+    const wantWire = caps.includes('generate_wireframes');
+
+    if (wantStories || ((wantReqs || wantWire) && !hasStories)) add('generate_user_stories');
+    if (wantAC && (wantStories || hasStories || (!wantReqs && !hasReqs))) {
+      if (!hasStories) add('generate_user_stories');
+      add('generate_user_story_acceptance_criteria');
+    }
+    if (wantReqs || (wantWire && !hasReqs)) add('generate_requirements');
+    if (wantAC && (wantReqs || hasReqs)) add('generate_requirements_acceptance_criteria');
+    if (wantNFR) add('generate_nf_requirements');
+    if (wantWire) add('generate_wireframes');
+    return plan;
+  }
+
+  function esc(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderStepper() {
+    const isReplay = scenario === 'replay';
+    const stepper = document.getElementById('stepper');
+    stepper.innerHTML = STEP_META.map((s, i) => {
+      const skipped = isReplay && (i === 2 || i === 3 || i === 4);
+      const cls = [
+        'step-pill',
+        i === stepIdx ? 'active' : '',
+        i < stepIdx && !skipped ? 'done' : '',
+        skipped ? 'skipped' : ''
+      ].filter(Boolean).join(' ');
+      return `<button class="${cls}" data-step="${i}">
+        <div class="sp-num">Step ${i + 1}${skipped ? ' · Skip' : ''}</div>
+        <div class="sp-lbl">${s.label}</div>
+      </button>`;
+    }).join('');
+
+    stepper.querySelectorAll('.step-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stepIdx = Number(btn.dataset.step);
+        render();
+      });
+    });
+  }
+
+  function renderCard() {
+    const isStep1 = scenario === 'step1';
+    const isStep2 = scenario === 'step2';
+    const isReplay = scenario === 'replay';
+
+    const caps = isStep2 ? ['generate_requirements'] : selectedCaps;
+    const task = isStep2
+      ? 'Derive functional requirements from the user stories.'
+      : (taskText.trim() || 'A todo app where users can create tasks and mark them done.');
+    const stepId = isStep2 ? 's2' : 's1';
+    const keyHash = isStep2 ? '9b4e1c... (sha256 of s2)' : '4a8f2d... (sha256 of s1)';
+    const plan = simulatePlan(caps, isStep2, false);
+
+    let html = '';
+
+    if (stepIdx === 0) {
+      const reqObj = {
+        schema_version: '1.0',
+        workflow_id: 'wf-123',
+        step_id: stepId,
+        agent_id: 'KIO3',
+        capability: caps[0],
+        ...(caps.length > 1 ? { capabilities: caps } : {}),
+        task,
+        data: {},
+        dependency_results: {},
+        idempotency_key: keyHash,
+        deadline_at: isReplay ? '2026-12-04T12:03:00+00:00' : '2026-12-04T12:01:00+00:00'
+      };
+
+      const allCaps = [
+        'generate_user_stories',
+        'generate_acceptance_criteria',
+        'generate_requirements',
+        'generate_nf_requirements',
+        'generate_wireframes'
+      ];
+      const controlsHtml = isStep1 ? `
+        <div class="controls">
+          <div class="controls-row">
+            <span class="ctrl-label">Try toggling capabilities:</span>
+            ${allCaps.map(c => `<label class="cap-chk"><input type="checkbox" value="${c}" ${selectedCaps.includes(c) ? 'checked' : ''} /> ${c}</label>`).join('')}
+          </div>
+          <div class="controls-row">
+            <span class="ctrl-label">Task:</span>
+            <input type="text" id="taskInput" value="${esc(taskText)}" />
+          </div>
+        </div>` : '';
+
+      html = `
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">Step 1 of 6</div>
+            <h2>KIO1 sends <code>POST /tasks</code></h2>
+          </div>
+          <span class="badge">router.py</span>
+        </div>
+        <p class="card-desc">KIO3 validates the KIO1 envelope (optional Bearer token, JSON, ≤ 1 MiB, <code>schema_version="1.0"</code>, <code>agent_id="KIO3"</code>, <code>Idempotency-Key</code> header matches body). In v1, <code>data</code> and <code>dependency_results</code> are accepted and ignored.</p>
+        ${controlsHtml}
+        <pre>${esc(JSON.stringify(reqObj, null, 2))}</pre>
+      `;
+    } else if (stepIdx === 1) {
+      html = `
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">Step 2 of 6</div>
+            <h2>PostgreSQL Idempotency Check</h2>
+          </div>
+          <span class="badge ${isReplay ? 'green' : ''}">kio1_task_repository.py</span>
+        </div>
+        <p class="card-desc">Before touching any LLM, KIO3 checks the <code>kio1_task_execution</code> table in its own short committed transaction so retries never duplicate OpenAI calls or DB rows.</p>
+        ${isReplay ? `
+          <table><tbody>
+            <tr><th style="width:28%">Lookup</th><td><code>idempotency_key = "4a8f2d..."</code> <strong>already exists</strong> with <code>status = "succeeded"</code></td></tr>
+            <tr><th>Semantic Hash</th><td>Matches stored <code>request_hash</code> (<code>deadline_at</code> excluded from hash)</td></tr>
+            <tr><th>Result</th><td><strong>Skip Steps 3–5</strong> and immediately replay the saved JSON (~5 ms, 0 LLM calls — even after container restarts)</td></tr>
+          </tbody></table>
+        ` : `
+          <table><tbody>
+            <tr><th style="width:28%">Atomic Reserve</th><td><code>INSERT INTO kio1_task_execution (idempotency_key="${keyHash}", status="in_progress") ON CONFLICT DO NOTHING</code></td></tr>
+            <tr><th>Why Atomic?</th><td>If a second identical request arrives while this one is running, it gets <code>409 Conflict</code> instead of running twice</td></tr>
+            <tr><th>Result</th><td>New key reserved &amp; committed → continue to Step 3</td></tr>
+          </tbody></table>
+        `}
+      `;
+    } else if (stepIdx === 2) {
+      html = `
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">Step 3 of 6</div>
+            <h2>Open or Reuse Workflow Session</h2>
+          </div>
+          <span class="badge green">session_id = "wf-123"</span>
+        </div>
+        ${isReplay ? `
+          <div class="skip-banner"><strong>Skipped on idempotency replay.</strong> KIO3 never opens a session or runs any tools — it jumps straight to Step 6 with the response saved in PostgreSQL.</div>
+        ` : `
+          <p class="card-desc">KIO3 uses <code>workflow_id</code> directly as its <code>session_id</code>, so multiple steps in the same KIO1 workflow automatically share generated artifacts.</p>
+          <table>
+            <thead><tr><th>Session Key</th><th>Value in <code>session["wf-123"]</code></th><th>Behavior</th></tr></thead>
+            <tbody>
+              <tr><td><code>prompt</code></td><td><code>"${esc(task)}"</code></td><td>Always set to current step's <code>task</code></td></tr>
+              <tr><td><code>text</code></td><td><code>"${esc(isStep2 ? taskText : task)}"</code></td><td>${isStep2 ? '<strong>Kept from Step 1</strong> (original description preserved)' : 'Set on first step of workflow'}</td></tr>
+              ${isStep2
+                ? '<tr><td><code>user_stories</code></td><td><code>[UserStory(id=1, ...), UserStory(id=2, ...)]</code></td><td><strong>Still in session</strong> from Step 1</td></tr>'
+                : '<tr><td><code>requirements</code></td><td><code>[]</code></td><td>Seeded empty on creation</td></tr>'}
+            </tbody>
+          </table>
+        `}
+      `;
+    } else if (stepIdx === 3) {
+      const promptLines = [
+        `Requested capabilities: ${caps.join(', ')}`,
+        `Task: ${task}`
+      ];
+      if (caps.includes('generate_acceptance_criteria')) {
+        promptLines.push(
+          'Note: `generate_acceptance_criteria` maps to `generate_user_story_acceptance_criteria` (for user stories) and/or `generate_requirements_acceptance_criteria` (for functional requirements).'
+        );
+      }
+
+      html = `
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">Step 4 of 6</div>
+            <h2>Build Prompt &amp; Run KIO3 Planner</h2>
+          </div>
+          <span class="badge">_build_planner_prompt()</span>
+        </div>
+        ${isReplay ? `
+          <div class="skip-banner"><strong>Skipped on idempotency replay.</strong> Zero LLM calls are made to <code>get_plan_agent()</code>.</div>
+        ` : `
+          <p class="card-desc"><code>_build_planner_prompt()</code> turns KIO1's <code>capabilities</code> + <code>task</code> into a concise prompt for KIO3's existing <code>get_plan_agent()</code>:</p>
+          <div class="prompt-box">${esc(promptLines.join('\n'))}</div>
+          <div class="plan-pill">
+            <strong>Planner returns ordered tool list:</strong><br />
+            <code>${esc(JSON.stringify(plan))}</code>
+          </div>
+        `}
+      `;
+    } else if (stepIdx === 4) {
+      const rows = plan.map(t => {
+        const m = TOOL_META[t];
+        return `<tr><td><code>${t}</code></td><td><code>${m.reads}</code></td><td><code>${m.writes}</code></td></tr>`;
+      }).join('');
+
+      html = `
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">Step 5 of 6</div>
+            <h2>Execute Planned Tools in Order</h2>
+          </div>
+          <span class="badge">TOOL_MAP</span>
+        </div>
+        ${isReplay ? `
+          <div class="skip-banner"><strong>Skipped on idempotency replay.</strong> No KIO3 tools are executed.</div>
+        ` : `
+          <p class="card-desc">KIO3 calls each planned <code>@kiotool</code> on <code>session_id = "wf-123"</code>, enforcing remaining time until <code>deadline_at</code> before and during every call.</p>
+          <table>
+            <thead><tr><th>Tool Executed</th><th>Reads from Session</th><th>Writes to Session</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        `}
+      `;
+    } else if (stepIdx === 5) {
+      const resultObj = { session_id: 'wf-123', executed_plan: plan };
+      plan.forEach(t => { resultObj[TOOL_META[t].key] = '{ ... }'; });
+
+      const respObj = {
+        schema_version: '1.0',
+        workflow_id: 'wf-123',
+        step_id: stepId,
+        agent_id: 'KIO3',
+        idempotency_key: keyHash,
+        status: 'succeeded',
+        result: resultObj
+      };
+
+      html = `
+        <div class="card-head">
+          <div>
+            <div class="card-kicker">Step 6 of 6</div>
+            <h2>${isReplay ? 'Replay Stored HTTP 200 Response' : 'Save to Postgres &amp; Return HTTP 200'}</h2>
+          </div>
+          <span class="badge green">HTTP 200 OK</span>
+        </div>
+        <p class="card-desc">${isReplay
+          ? 'Returns the exact JSON previously saved in PostgreSQL (≤ 1 MiB, all 5 correlation IDs echoed).'
+          : 'Verifies size ≤ 1 MiB, saves the final JSON into <code>kio1_task_execution</code>, logs safe metadata only, and returns HTTP 200 with all 5 correlation IDs echoed.'}</p>
+        <pre>${esc(JSON.stringify(respObj, null, 2))}</pre>
+      `;
+    }
+
+    const cardContent = document.getElementById('cardContent');
+    cardContent.innerHTML = html;
+
+    // Bind Step 1 live inputs
+    if (stepIdx === 0 && isStep1) {
+      cardContent.querySelectorAll('.cap-chk input').forEach(chk => {
+        chk.addEventListener('change', () => {
+          const checked = Array.from(cardContent.querySelectorAll('.cap-chk input:checked')).map(i => i.value);
+          if (checked.length === 0) {
+            chk.checked = true;
+            return;
+          }
+          selectedCaps = checked;
+          render();
+        });
+      });
+      const input = document.getElementById('taskInput');
+      if (input) {
+        input.addEventListener('input', e => {
+          taskText = e.target.value;
+          const pre = cardContent.querySelector('pre');
+          const reqObj = {
+            schema_version: '1.0',
+            workflow_id: 'wf-123',
+            step_id: 's1',
+            agent_id: 'KIO3',
+            capability: selectedCaps[0],
+            ...(selectedCaps.length > 1 ? { capabilities: selectedCaps } : {}),
+            task: taskText.trim() || 'A todo app where users can create tasks and mark them done.',
+            data: {},
+            dependency_results: {},
+            idempotency_key: '4a8f2d... (sha256 of s1)',
+            deadline_at: '2026-12-04T12:01:00+00:00'
+          };
+          pre.textContent = JSON.stringify(reqObj, null, 2);
+        });
+      }
+    }
+
+    document.getElementById('prevBtn').disabled = stepIdx === 0;
+    document.getElementById('nextBtn').disabled = stepIdx === STEP_META.length - 1;
+    document.getElementById('nextBtn').textContent = stepIdx === STEP_META.length - 1 ? 'Done' : 'Next Step →';
+  }
+
+  function render() {
+    renderStepper();
+    renderCard();
+  }
+
+  document.querySelectorAll('#scenSeg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      scenario = btn.dataset.scen;
+      document.querySelectorAll('#scenSeg button').forEach(b => b.classList.toggle('active', b === btn));
+      stepIdx = 0;
+      render();
+    });
+  });
+
+  document.getElementById('prevBtn').addEventListener('click', () => {
+    if (stepIdx > 0) { stepIdx--; render(); }
+  });
+  document.getElementById('nextBtn').addEventListener('click', () => {
+    if (stepIdx < STEP_META.length - 1) { stepIdx++; render(); }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    if (e.key === 'ArrowRight' && stepIdx < STEP_META.length - 1) { stepIdx++; render(); }
+    if (e.key === 'ArrowLeft' && stepIdx > 0) { stepIdx--; render(); }
+  });
+
+  render();
+</script>
+</body>
+</html>

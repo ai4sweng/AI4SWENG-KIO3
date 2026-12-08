@@ -18,6 +18,10 @@ ARTIFACTS: dict[str, Any] = {
 def make_config(**overrides: Any) -> Config:
     """Build a Config with only the LLM settings, without reading the env."""
     fields: dict[str, Any] = {
+        "LLM_PROVIDER": "groq",
+        "LLM_MODEL": "openai/gpt-oss-20b",
+        "GROQ_API_KEY": None,
+        "OLLAMA_BASE_URL": "http://localhost:11434",
         "OPENAI_API_KEY": "sk-openai",
         "GEMINI_API_KEY": None,
         "WIREFRAME_PROVIDER": "openai",

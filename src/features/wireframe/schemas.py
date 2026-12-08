@@ -25,12 +25,13 @@ class RequirementIn(BaseModel):
 
 class GenerateWireframesIn(BaseModel):
     requirements: list[RequirementIn]
-    # Unset provider, model and api_key come from the config (WIREFRAME_PROVIDER,
-    # WIREFRAME_MODEL and the provider's API key).
+    # Unset provider, model and api_key come from the config (WIREFRAME_PROVIDER
+    # or LLM_PROVIDER, WIREFRAME_MODEL or LLM_MODEL, and the provider's API key).
     provider: str | None = None
     model: str | None = None
     temperature: float = 0.4
     api_key: str | None = None
+    base_url: str | None = None
     n_candidates: int = Field(default=1, ge=1)
     use_constraints: bool = True
     max_refinement_rounds: int = Field(default=2, ge=0)

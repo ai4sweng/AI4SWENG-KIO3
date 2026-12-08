@@ -1,0 +1,91 @@
+name: kio3-kio1
+
+# Shared image build for the KIO3 app (migrate + kio3 server share one image).
+x-app-build: &app-build
+  image: kio3-server:latest
+  build:
+    context: ..
+    dockerfile: Dockerfile
+
+x-db-env: &db-env
+  DATABASE_ADDRESS: postgres-db
+  DATABASE_PORT: 5432
+  DATABASE_USER: postgres
+  DATABASE_PASSWORD: postgres
+  DATABASE_NAME: kio3
+
+services:
+  postgres-db:
+    image: postgres:18
+    container_name: kio3-kio1-postgres-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: kio3
+    volumes:
+      - kio3_kio1_postgres_data:/var/lib/postgresql/
+    networks:
+      - kio3-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kio3"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    <<: *app-build
+    container_name: kio3-kio1-migrate
+    restart: "no"
+    env_file:
+      - ../.env
+    environment: *db-env
+    networks:
+      - kio3-internal
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    command: alembic upgrade head
+
+  # Service name `kio3` registers the Docker DNS name `http://kio3:8000/tasks`
+  # on the shared external KIO1 network, replacing dummy `kio3`.
+  kio3:
+    <<: *app-build
+    container_name: kio3
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - ../.env
+    environment:
+      <<: *db-env
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    networks:
+      - kio3-internal
+      - agents
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    command: fastapi run main.py --port 8000
+
+volumes:
+  kio3_kio1_postgres_data:
+
+networks:
+  kio3-internal:
+    driver: bridge
+  agents:
+    name: ${KIO_DUMMY_NETWORK:-kio1-network}
+    external: true

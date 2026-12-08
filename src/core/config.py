@@ -17,13 +17,30 @@ class Config(BaseSettings):
     DATABASE_PASSWORD: str
     DATABASE_NAME: str
 
-    OPENAI_API_KEY: str
+    # Default LLM provider and model used by KIO3 agent tools and KIO1 tasks.
+    # Supported providers: "groq" (hosted API), "ollama" (local), "openai".
+    LLM_PROVIDER: str = "groq"
+    LLM_MODEL: str = "openai/gpt-oss-20b"
+
+    # Optional overrides for the kiotool planner agent (defaults to LLM_PROVIDER / LLM_MODEL).
+    PLANNER_PROVIDER: str | None = None
+    PLANNER_MODEL: str | None = None
+
+    # Provider credentials / endpoints (only the active provider's settings are needed).
+    GROQ_API_KEY: str | None = None
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OPENAI_API_KEY: str | None = None
     GEMINI_API_KEY: str | None = None
 
-    # LLM used for wireframe generation when a request does not choose one.
-    # WIREFRAME_MODEL empty or unset means the provider's default model.
-    WIREFRAME_PROVIDER: str = "openai"
+    # Optional overrides for wireframe generation. When WIREFRAME_PROVIDER is unset,
+    # wireframes inherit LLM_PROVIDER and LLM_MODEL. Supported: "groq", "ollama",
+    # "openai", "gemini".
+    WIREFRAME_PROVIDER: str | None = None
     WIREFRAME_MODEL: str | None = None
+
+    # KIO1 orchestrator integration settings.
+    KIO1_AGENT_ID: str = "KIO3"
+    KIO1_BEARER_TOKEN: str | None = None
 
     model_config = SettingsConfigDict(
         case_sensitive=True,

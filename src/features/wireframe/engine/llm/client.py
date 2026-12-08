@@ -99,6 +99,8 @@ class OpenAIClient(LLMClient):
         model_name: str = "gpt-4o",
         api_key: str | None = None,
         base_url: str | None = None,
+        schema_mode: str = "strict",
+        supports_n: bool = True,
     ) -> None:
         api_key = api_key or os.getenv("OPENAI_API_KEY")
         if not api_key:
@@ -109,6 +111,8 @@ class OpenAIClient(LLMClient):
 
         self.client = OpenAI(api_key=api_key, base_url=base_url)
         self.model_name = model_name
+        self.schema_mode = schema_mode
+        self.supports_n = supports_n
 
     def generate_wireframes(
         self,
@@ -118,28 +122,46 @@ class OpenAIClient(LLMClient):
         temperature: float = 0.4,
         schema: dict | None = None,
     ) -> list[str]:
-        kwargs: dict = {
+        base_kwargs: dict = {
             "model": self.model_name,
             "messages": [{"role": "user", "content": prompt}],
-            "n": n_candidates,
             "temperature": temperature,
         }
-        if schema:
-            kwargs["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "wireframe_output",
-                    "schema": to_strict_schema(schema),
-                    "strict": True,
-                },
-            }
-        response = self.client.chat.completions.create(**kwargs)
-        contents = [
-            choice.message.content
-            for choice in response.choices
-            if choice.message.content
-        ]
-        return [drop_nulls(c) for c in contents] if schema else contents
+        if schema and self.schema_mode != "none":
+            if self.schema_mode == "json_object":
+                base_kwargs["response_format"] = {"type": "json_object"}
+            else:
+                base_kwargs["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "wireframe_output",
+                        "schema": to_strict_schema(schema),
+                        "strict": self.schema_mode == "strict",
+                    },
+                }
+
+        if self.supports_n or n_candidates == 1:
+            response = self.client.chat.completions.create(
+                **base_kwargs, n=n_candidates
+            )
+            contents = [
+                choice.message.content
+                for choice in response.choices
+                if choice.message.content
+            ]
+        else:
+            contents = []
+            for _ in range(n_candidates):
+                response = self.client.chat.completions.create(**base_kwargs, n=1)
+                contents.extend(
+                    choice.message.content
+                    for choice in response.choices
+                    if choice.message.content
+                )
+
+        if schema and self.schema_mode in ("strict", "json_schema"):
+            return [drop_nulls(c) for c in contents]
+        return contents
 
 
 class HuggingFaceClient(LLMClient):

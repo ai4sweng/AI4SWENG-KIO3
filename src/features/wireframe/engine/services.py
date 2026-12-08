@@ -51,6 +51,7 @@ def execute_pipeline(req: GenerateWireframesIn) -> dict[str, Any]:
         model_name=req.model,
         temperature=req.temperature,
         api_key=req.api_key,
+        base_url=req.base_url,
         n_candidates=req.n_candidates,
         use_constraints=req.use_constraints,
         max_refinement_rounds=req.max_refinement_rounds,
