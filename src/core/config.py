@@ -20,7 +20,7 @@ class Config(BaseSettings):
     # Default LLM provider and model used by KIO3 agent tools and KIO1 tasks.
     # Supported providers: "groq" (hosted API), "ollama" (local), "openai".
     LLM_PROVIDER: str = "groq"
-    LLM_MODEL: str = "openai/gpt-oss-20b"
+    LLM_MODEL: str = "openai/gpt-oss-120b"
 
     # Optional overrides for the kiotool planner agent (defaults to LLM_PROVIDER / LLM_MODEL).
     PLANNER_PROVIDER: str | None = None

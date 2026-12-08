@@ -60,7 +60,7 @@ def test_config_does_not_require_openai_api_key(
     )
     assert config.OPENAI_API_KEY is None
     assert config.LLM_PROVIDER == "groq"
-    assert config.LLM_MODEL == "openai/gpt-oss-20b"
+    assert config.LLM_MODEL == "openai/gpt-oss-120b"
     assert config.GROQ_API_KEY == "gsk-test"
 
 

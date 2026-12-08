@@ -23,7 +23,7 @@ cp .env.template .env
 
 ### Option 1 (default): Groq hosted API
 
-Uses the same model as KIO1 Orchestrator (`openai/gpt-oss-20b`):
+Uses `qwen/qwen3.8-27b` for fast planning and `openai/gpt-oss-120b` for generation (splitting across two Groq models also doubles the free-tier TPM budget since limits are enforced per model):
 
 ```dotenv
 LOG_LEVEL = "INFO"
@@ -31,7 +31,9 @@ API_KEY = "change-me"
 API_KEY_HEADER = "X-API-Key"
 
 LLM_PROVIDER = "groq"
-LLM_MODEL = "openai/gpt-oss-20b"
+LLM_MODEL = "openai/gpt-oss-120b"
+PLANNER_PROVIDER = "groq"
+PLANNER_MODEL = "qwen/qwen3.8-27b"
 GROQ_API_KEY = "gsk_..."
 
 KIO1_AGENT_ID = "KIO3"
@@ -41,7 +43,7 @@ KIO1_AGENT_ID = "KIO3"
 
 ### Option 2: Local model via Ollama
 
-No external API keys required. Pick a model sized for the server's per-KIO VRAM budget (~5 GB / up to 10B parameters, e.g., `ministral-3:8b`, `qwen2.5:7b`, or `llama3.1:8b`) and pull it on the host Ollama daemon first (`ollama pull ministral-3:8b`):
+No external API keys required. Pick a single model sized for the server's per-KIO VRAM budget (~5 GB / up to 10B parameters, e.g., `ministral-3:8b`, `qwen2.5:7b`, or `llama3.1:8b`) and leave `PLANNER_*` unset so Ollama only keeps one model loaded in VRAM. Pull it on the host Ollama daemon first (`ollama pull ministral-3:8b`):
 
 ```dotenv
 LOG_LEVEL = "INFO"
