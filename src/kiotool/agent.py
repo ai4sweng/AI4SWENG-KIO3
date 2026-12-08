@@ -45,6 +45,19 @@ class Tool(BaseModel):
 _TOOL_REGISTRY: list[Tool] = []
 TOOL_MAP: dict[str, Tool] = {}
 
+# Tools excluded from planning for the online one-shot text-generation demo.
+# Underlying feature code remains intact and can be re-enabled by removing names here.
+DISABLED_PLANNER_TOOLS: frozenset[str] = frozenset(
+    {
+        "refine_user_stories",
+        "refine_functional_requirements",
+        "retrieve_functional_requirements",
+        "refine_non_functional_requirements",
+        "retrieve_non_functional_requirements",
+        "generate_wireframes",
+    }
+)
+
 
 def kiotool(
     name: str, description: str
@@ -140,7 +153,10 @@ def get_plan_agent() -> Agent[None, Any]:
     """Build the planning agent, lazily and exactly once, after tool discovery."""
     discover_tools()
 
-    _ToolName = Literal[tuple(tool.name for tool in _TOOL_REGISTRY)]
+    active_tools = [
+        tool for tool in _TOOL_REGISTRY if tool.name not in DISABLED_PLANNER_TOOLS
+    ]
+    _ToolName = Literal[tuple(tool.name for tool in active_tools)]
 
     model = _build_planner_model(read_config())
 
@@ -150,5 +166,5 @@ def get_plan_agent() -> Agent[None, Any]:
         system_prompt="You are a planning assistant. Given a user request, produce a "
         "step-by-step plan as a JSON list of tool name strings using ONLY the available tools listed below. "
         "If you cannot find useful tools for solving the user task, return `unknown_tool` only.\n\n"
-        f"{'\n'.join([f'{t.name}: {t.description}' for t in _TOOL_REGISTRY])}",
+        f"{'\n'.join([f'{t.name}: {t.description}' for t in active_tools])}",
     )

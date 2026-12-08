@@ -15,23 +15,18 @@ CORRELATION_FIELDS = (
     "idempotency_key",
 )
 
-# All KIO3 capabilities listed in KIO1's capabilities.json plus KIO3's
-# explicit @kiotool names so both KIO1 catalog names and direct tool names work.
+# One-shot text generation/evaluation capabilities enabled for the KIO1 demo.
+# Refinement, retrieval, and wireframe capabilities are intentionally disabled
+# here (and in src/kiotool/agent.py) and can be re-enabled when ready.
 SUPPORTED_KIO1_CAPABILITIES: frozenset[str] = frozenset(
     {
         "generate_user_stories",
-        "refine_user_stories",
         "evaluate_user_stories",
         "generate_acceptance_criteria",
         "generate_user_story_acceptance_criteria",
         "generate_requirements_acceptance_criteria",
         "generate_requirements",
-        "refine_functional_requirements",
-        "retrieve_functional_requirements",
         "generate_nf_requirements",
-        "refine_non_functional_requirements",
-        "retrieve_non_functional_requirements",
-        "generate_wireframes",
     }
 )
 

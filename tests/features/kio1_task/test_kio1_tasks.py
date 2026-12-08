@@ -493,12 +493,19 @@ def test_idempotency_replay_conflict_and_in_progress(
 def test_capability_validation_expired_deadline_and_tool_failure(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Unsupported capability -> HTTP 200 status="failed"
-    bad_cap = _make_payload(capability="generate_code")
-    res = client.post("/tasks", json=bad_cap, headers=_headers(bad_cap))
-    assert res.status_code == status.HTTP_200_OK
-    assert res.json()["status"] == "failed"
-    assert res.json()["error"]["code"] == "UNSUPPORTED_CAPABILITY"
+    # Unsupported / disabled demo capabilities -> HTTP 200 status="failed"
+    for disabled_cap in (
+        "generate_code",
+        "generate_wireframes",
+        "refine_user_stories",
+        "refine_functional_requirements",
+        "refine_non_functional_requirements",
+    ):
+        bad_cap = _make_payload(capability=disabled_cap)
+        res = client.post("/tasks", json=bad_cap, headers=_headers(bad_cap))
+        assert res.status_code == status.HTTP_200_OK
+        assert res.json()["status"] == "failed"
+        assert res.json()["error"]["code"] == "UNSUPPORTED_CAPABILITY"
 
     # Expired deadline_at -> HTTP 200 status="failed" (retryable=True)
     expired = _make_payload(
@@ -513,14 +520,14 @@ def test_capability_validation_expired_deadline_and_tool_failure(
 
     # Tool raises ValidationException -> HTTP 200 status="failed"
     async def _failing_tool(deps: ToolDependencies, session_id: str) -> None:
-        raise ValidationException(message="Missing requirements in session.")
+        raise ValidationException(message="Missing user stories in session.")
 
-    _use_plan(monkeypatch, {"generate_wireframes": _failing_tool})
+    _use_plan(monkeypatch, {"generate_requirements": _failing_tool})
     fail_payload = _make_payload(
         workflow_id="wf-fail",
         step_id="s1",
-        capability="generate_wireframes",
-        task="Generate wireframes",
+        capability="generate_requirements",
+        task="Generate functional requirements",
     )
     res = client.post("/tasks", json=fail_payload, headers=_headers(fail_payload))
     assert res.status_code == status.HTTP_200_OK

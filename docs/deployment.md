@@ -106,6 +106,18 @@ docker exec kio1 python -c "import urllib.request; print(urllib.request.urlopen(
 
 KIO1 dispatches tasks to `http://kio3:8000/tasks` (the same DNS entry already used in `agents.dummy.json` for `KIO3`).
 
+### Active KIO3 capabilities for the online demo
+
+For the online demo, KIO3 enables only its one-shot text generation/evaluation capabilities (refinement tools and wireframe generation are intentionally disabled):
+
+- `generate_user_stories`
+- `generate_acceptance_criteria`
+- `evaluate_user_stories`
+- `generate_requirements`
+- `generate_nf_requirements`
+
+Update KIO3's entry in KIO1's `capabilities.json` accordingly (removing `generate_wireframes` and `refine_user_stories`) so the orchestrator only routes supported capabilities to KIO3.
+
 ## 5. Update, logs, and teardown
 
 - **Update:** `git pull --ff-only && make server-build && make server-run && make status`

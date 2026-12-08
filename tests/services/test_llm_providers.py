@@ -6,7 +6,12 @@ import pytest
 from src.core.config import Config
 from src.core.exceptions.base import ValidationException
 from src.features.wireframe.engine.llm.client import OpenAIClient
-from src.kiotool.agent import _build_planner_model
+from src.kiotool import agent as agent_module
+from src.kiotool.agent import (
+    DISABLED_PLANNER_TOOLS,
+    _build_planner_model,
+    get_plan_agent,
+)
 from src.services.llm_factory import LLMFactory
 from src.services.llms.groq import GROQ_OPENAI_BASE_URL, GroqLLM
 from src.services.llms.ollama import OllamaLLM
@@ -151,6 +156,33 @@ def test_build_planner_model_rejects_missing_key() -> None:
     with pytest.raises(ValidationException) as exc_info:
         _build_planner_model(_make_config(LLM_PROVIDER="groq", GROQ_API_KEY=None))
     assert "GROQ_API_KEY" in exc_info.value.message
+
+
+def test_plan_agent_excludes_refinements_and_wireframes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        agent_module,
+        "read_config",
+        lambda: _make_config(LLM_PROVIDER="groq", GROQ_API_KEY="gsk-test"),
+    )
+    get_plan_agent.cache_clear()
+    try:
+        agent = get_plan_agent()
+        prompt_text = "\n".join(agent._system_prompts)
+        for disabled in DISABLED_PLANNER_TOOLS:
+            assert f"{disabled}:" not in prompt_text
+        for enabled in (
+            "generate_user_stories",
+            "generate_user_story_acceptance_criteria",
+            "evaluate_user_stories",
+            "generate_requirements",
+            "generate_requirements_acceptance_criteria",
+            "generate_nf_requirements",
+        ):
+            assert f"{enabled}:" in prompt_text
+    finally:
+        get_plan_agent.cache_clear()
 
 
 def test_openai_client_non_strict_and_looped_candidates() -> None:
