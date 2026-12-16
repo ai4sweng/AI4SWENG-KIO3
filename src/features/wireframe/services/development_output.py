@@ -2,7 +2,8 @@
 
 Development and validation aid, not the delivery mechanism: the final way of
 handing wireframes to clients is still to be decided. Each run writes its input,
-skeleton, result and flow diagram under DEVELOPMENT_OUTPUT_DIR/<run_id>/. `var/`
+skeleton, result, flow diagram, site map and one task flow per journey
+(journeys/<id>.png) under DEVELOPMENT_OUTPUT_DIR/<run_id>/. `var/`
 is already ignored by git. To drop the feature, delete this module and its two
 call sites in the handlers.
 """
@@ -13,8 +14,10 @@ from pathlib import Path
 from loguru import logger
 
 from src.features.wireframe.models import Wireframe
+from src.features.wireframe.services.journey_view import build_journey_diagram
 from src.features.wireframe.services.layout import build_flow_diagram
 from src.features.wireframe.services.rendering import render_png
+from src.features.wireframe.services.site_map_view import build_site_map
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 DEVELOPMENT_OUTPUT_DIR = Path("var") / "wireframes"
@@ -47,6 +50,12 @@ def save_development_output(wireframe: Wireframe) -> None:
         )
         skeleton = WireframeSkeletonSpec.model_validate(wireframe.skeleton)
         (target / "flow.png").write_bytes(render_png(build_flow_diagram(skeleton)))
+        (target / "site_map.png").write_bytes(render_png(build_site_map(skeleton)))
+        journeys = target / "journeys"
+        journeys.mkdir(exist_ok=True)
+        for journey in skeleton.information_architecture.journeys:
+            diagram = build_journey_diagram(skeleton, journey)
+            (journeys / f"{journey.id}.png").write_bytes(render_png(diagram))
     except Exception as exc:
         logger.warning("Development output could not be written: {}", exc)
 

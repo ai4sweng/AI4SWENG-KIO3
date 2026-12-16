@@ -681,7 +681,7 @@ def _validate_journeys(
                     previous in navigation.screens
                     and step in navigation.screens
                     and (previous, step) not in broken
-                    and not _steps_are_joined(navigation, sequence, index)
+                    and navigation.step_link(sequence, index) is None
                 ):
                     broken.add((previous, step))
                     issues.append(
@@ -806,45 +806,6 @@ def _screen_before_signing_in(
             continue
         return screen_id
     return None
-
-
-def _steps_are_joined(
-    navigation: NavigationModel, steps: Sequence[str], index: int
-) -> bool:
-    """Return whether a journey can go from the step before ``index`` to it."""
-    previous, step = steps[index - 1], steps[index]
-    if step == previous or step in navigation.links(previous):
-        return True
-
-    # A detour: the previous step links to a screen that requires signing in
-    # on this step.
-    if any(
-        step in navigation.sign_in_screens_for(target)
-        for target in navigation.links(previous)
-    ):
-        return True
-
-    # After signing in, the journey continues to the screen requested before
-    # the detour, or to where signing in takes the actor: a fixed screen, or
-    # back to the screen it came from, or to the application's entry screen
-    # when it came from none.
-    if previous in navigation.sign_in_screen_ids:
-        before = steps[index - 2] if index >= 2 else None
-        if before is not None and step in navigation.links(before):
-            return True
-        # A journey that starts on the sign-in screen may have requested the
-        # next step directly, for instance by its URL.
-        if before is None and previous in navigation.sign_in_screens_for(step):
-            return True
-        for actor in navigation.actors.values():
-            if actor.sign_in_screen_id != previous:
-                continue
-            if actor.after_sign_in_screen_id is not None:
-                if step == actor.after_sign_in_screen_id:
-                    return True
-            elif step == (before if before is not None else navigation.entry_screen_id):
-                return True
-    return False
 
 
 def _validate_screen_connectivity(

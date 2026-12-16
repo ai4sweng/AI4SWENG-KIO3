@@ -1,6 +1,9 @@
 """Navigation that follows from a skeleton without the LLM: links, access, sign-in
 detours, and the flows that persistent navigation makes redundant."""
 
+from collections.abc import Sequence
+from enum import Enum
+
 from loguru import logger
 
 from src.features.wireframe.domain_models.wireframe import (
@@ -45,6 +48,17 @@ def _repeats_persistent_link(
     )
 
 
+class StepLink(str, Enum):
+    """How a journey gets from one step to the next."""
+
+    same_screen = "same_screen"
+    flow = "flow"
+    global_navigation = "global_navigation"
+    section_navigation = "section_navigation"
+    sign_in_detour = "sign_in_detour"
+    signed_in = "signed_in"
+
+
 class NavigationModel:
     """Where each screen leads and who can open it, as a skeleton states it.
 
@@ -74,6 +88,16 @@ class NavigationModel:
         for screen_id, targets in self._links.items():
             targets.intersection_update(self.screens)
             targets.discard(screen_id)
+        # The same links, by what gives them, to tell how a journey moves on.
+        self._flow_targets: dict[str, set[str]] = {}
+        for flow in skeleton.flows:
+            self._flow_targets.setdefault(flow.from_screen, set()).add(flow.to_screen)
+        self._global_targets = {
+            screen.id: set(screen.global_navigation) for screen in skeleton.screens
+        }
+        self._section_targets = {
+            screen.id: set(screen.section_navigation) for screen in skeleton.screens
+        }
 
         self.sign_in_screen_ids = {
             actor.sign_in_screen_id
@@ -112,6 +136,50 @@ class NavigationModel:
             if (actor := self.actors.get(actor_id)) is not None
             and actor.sign_in_screen_id in self.screens
         }
+
+    def step_link(self, steps: Sequence[str], index: int) -> StepLink | None:
+        """Return how a journey goes from the step before ``index`` to it.
+
+        None means it cannot: nothing leads from the one step to the other.
+        """
+        previous, step = steps[index - 1], steps[index]
+        if step == previous:
+            return StepLink.same_screen
+        if step in self.links(previous):
+            if step in self._flow_targets.get(previous, ()):
+                return StepLink.flow
+            if step in self._global_targets.get(previous, ()):
+                return StepLink.global_navigation
+            return StepLink.section_navigation
+
+        # A detour: the previous step links to a screen that requires signing in
+        # on this step.
+        if any(
+            step in self.sign_in_screens_for(target) for target in self.links(previous)
+        ):
+            return StepLink.sign_in_detour
+
+        # After signing in, the journey continues to the screen requested before
+        # the detour, or to where signing in takes the actor: a fixed screen, or
+        # back to the screen it came from, or to the application's entry screen
+        # when it came from none.
+        if previous in self.sign_in_screen_ids:
+            before = steps[index - 2] if index >= 2 else None
+            if before is not None and step in self.links(before):
+                return StepLink.signed_in
+            # A journey that starts on the sign-in screen may have requested the
+            # next step directly, for instance by its URL.
+            if before is None and previous in self.sign_in_screens_for(step):
+                return StepLink.signed_in
+            for actor in self.actors.values():
+                if actor.sign_in_screen_id != previous:
+                    continue
+                if actor.after_sign_in_screen_id is not None:
+                    if step == actor.after_sign_in_screen_id:
+                        return StepLink.signed_in
+                elif step == (before if before is not None else self.entry_screen_id):
+                    return StepLink.signed_in
+        return None
 
     def reachable_without_session(self) -> set[str]:
         """Return the screens someone who has not signed in reaches from the entry.

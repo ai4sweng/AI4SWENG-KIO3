@@ -11,11 +11,34 @@ from typing import Annotated
 from pydantic import Field
 
 from src.features.wireframe.domain_models.common import HEX_COLOR_PATTERN, StrictModel
-from src.features.wireframe.domain_models.wireframe import FlowId, ScreenId
+from src.features.wireframe.domain_models.wireframe import FlowId
 
 # -------------------------
 # Enums
 # -------------------------
+
+
+class DiagramEdgeKind(str, Enum):
+    """
+    What a connector stands for, which decides how it is drawn.
+    """
+
+    flow = "flow"
+    navigation = "navigation"
+    sign_in = "sign_in"
+    bypass = "bypass"
+    broken = "broken"
+    tree = "tree"
+
+
+class NodeStyle(str, Enum):
+    """
+    How a node is drawn: a screen card, a heading, or a plain item of a list.
+    """
+
+    card = "card"
+    heading = "heading"
+    item = "item"
 
 
 class LayoutStrategy(str, Enum):
@@ -139,7 +162,9 @@ class RenderOptions(StrictModel):
 class DiagramNode(StrictModel):
     """One screen placed on the canvas."""
 
-    screen_id: ScreenId = Field(description="Screen this node was laid out from.")
+    screen_id: str = Field(
+        description="Screen this node was laid out from, or the section of a heading."
+    )
     bounds: Rect = Field(description="Placed position and size of the screen card.")
     rank: Annotated[
         int, Field(ge=0, description="Column index assigned by the layout.")
@@ -151,14 +176,39 @@ class DiagramNode(StrictModel):
         str,
         Field(pattern=HEX_COLOR_PATTERN, description="Heading colour for the card."),
     ]
+    optional: bool = Field(
+        default=False,
+        description="Whether the card is an optional step, drawn with a dashed border.",
+    )
+    footer: str = Field(
+        default="",
+        description="Bottom line of the card, already truncated; the screen ID when "
+        "empty.",
+    )
+    style: NodeStyle = Field(
+        default=NodeStyle.card, description="How the node is drawn."
+    )
+    locked: bool = Field(
+        default=False,
+        description="Whether a lock is drawn on the node: a page that requires "
+        "signing in.",
+    )
 
 
 class DiagramEdge(StrictModel):
-    """One navigation flow drawn between two nodes."""
+    """One connector drawn between two nodes."""
 
-    flow_id: FlowId = Field(description="Flow this edge was laid out from.")
-    from_node: ScreenId
-    to_node: ScreenId
+    flow_id: FlowId | None = Field(
+        default=None,
+        description="Flow this edge was laid out from, or null for other links.",
+    )
+    kind: DiagramEdgeKind = Field(
+        default=DiagramEdgeKind.flow,
+        description="What the connector stands for: a flow, persistent navigation, "
+        "signing in, the way past optional steps, or a missing link.",
+    )
+    from_node: str = Field(description="Screen, or section, the connector leaves.")
+    to_node: str = Field(description="Screen the connector reaches.")
     waypoints: list[Point] = Field(
         min_length=2,
         description="Ordered points the connector passes through.",
@@ -176,6 +226,17 @@ class DiagramEdge(StrictModel):
     )
 
 
+class DiagramGroup(StrictModel):
+    """A panel drawn behind the cards that belong together, such as a section."""
+
+    group_id: str = Field(
+        description="Element the panel stands for, such as a section."
+    )
+    bounds: Rect = Field(description="Placed position and size of the panel.")
+    title: str = Field(description="Panel heading, already truncated to fit.")
+    subtitle: str = Field(default="", description="Second line, already truncated.")
+
+
 class FlowDiagram(StrictModel):
     """
     A fully positioned navigation overview, ready to be painted.
@@ -186,5 +247,12 @@ class FlowDiagram(StrictModel):
         description="Computed canvas extent; always anchored at the origin."
     )
     title_bounds: Rect = Field(description="Placed box of the diagram title.")
+    legend: str = Field(
+        default="", description="Line under the title saying how to read it."
+    )
+    legend_bounds: Rect | None = Field(
+        default=None, description="Placed box of the legend, or null without one."
+    )
+    groups: list[DiagramGroup] = Field(default_factory=list)
     nodes: list[DiagramNode] = Field(default_factory=list)
     edges: list[DiagramEdge] = Field(default_factory=list)

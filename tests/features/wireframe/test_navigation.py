@@ -2,6 +2,7 @@
 
 from src.features.wireframe.services.navigation import (
     NavigationModel,
+    StepLink,
     drop_redundant_flows,
 )
 from src.features.wireframe.services.prompting import render_derived_navigation
@@ -104,6 +105,25 @@ def test_without_a_session_the_entry_leads_to_public_screens_and_sign_in():
 
     assert {Shop.CATALOG, Shop.PRODUCT, Shop.CART, Shop.SIGN_IN} <= reached
     assert not reached & {Shop.CHECKOUT, Shop.ACCOUNT, Shop.ORDERS}
+
+
+def test_how_a_journey_moves_from_one_step_to_the_next():
+    navigation = NavigationModel(make_shop_skeleton())
+    steps = [Shop.CATALOG, Shop.PRODUCT, Shop.CART, Shop.SIGN_IN, Shop.CHECKOUT]
+
+    assert [navigation.step_link(steps, index) for index in range(1, 5)] == [
+        StepLink.flow,
+        StepLink.flow,
+        StepLink.sign_in_detour,
+        StepLink.signed_in,
+    ]
+    assert navigation.step_link([Shop.PRODUCT, Shop.CATALOG], 1) is (
+        StepLink.global_navigation
+    )
+    assert navigation.step_link([Shop.ACCOUNT, Shop.ORDERS], 1) is (
+        StepLink.section_navigation
+    )
+    assert navigation.step_link([Shop.CATALOG, Shop.REGISTER], 1) is None
 
 
 def test_an_undefined_actor_reaches_nothing():

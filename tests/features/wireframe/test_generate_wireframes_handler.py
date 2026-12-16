@@ -83,9 +83,16 @@ async def test_each_run_writes_its_development_output(
         "skeleton.json",
         "result.json",
         "flow.png",
+        "site_map.png",
+        "journeys",
     }
     skeleton = json.loads((run_dir / "skeleton.json").read_text(encoding="utf-8"))
     assert skeleton["app_name"] == "Shop"
+    # One task flow per journey.
+    assert {path.name for path in (run_dir / "journeys").iterdir()} == {
+        f"{journey['id']}.png"
+        for journey in skeleton["information_architecture"]["journeys"]
+    }
 
 
 @pytest.mark.asyncio

@@ -17,6 +17,7 @@ from PIL import ImageFont
 
 from src.features.wireframe.domain_models.flow_diagram import (
     DiagramEdge,
+    DiagramGroup,
     DiagramNode,
     FlowDiagram,
     Point,
@@ -33,6 +34,9 @@ from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 # Horizontal padding between a screen card's border and its text.
 CARD_PADDING = 12
+
+# Room a lock takes at the right end of a heading or an item.
+LOCK_SPACE = 20
 
 _ELLIPSIS = "…"
 
@@ -105,7 +109,12 @@ def build_flow_diagram(
     orders = _assign_orders(screens, ranks, flows)
     nodes = _place_nodes(screens, ranks, orders, options)
     edges = _route_edges({node.screen_id: node for node in nodes}, flows, options)
-    return _anchor_to_origin(skeleton.app_name, nodes, edges, options)
+    return anchor_to_origin(skeleton.app_name, nodes, edges, options)
+
+
+def accent_color(purpose: ScreenPurpose | None) -> str:
+    """Return the heading colour of a screen card, by the screen's functional role."""
+    return _ACCENT_COLORS.get(purpose, _FALLBACK_ACCENT)
 
 
 def diagram_font(size: int) -> ImageFont.FreeTypeFont:
@@ -341,9 +350,9 @@ def _place_nodes(
                 ),
                 rank=rank,
                 order=orders[screen.id],
-                title=_fit_text(screen.name, text_width, options.title_font_size),
-                subtitle=_fit_text(screen.route, text_width, options.detail_font_size),
-                accent_color=_ACCENT_COLORS.get(screen.purpose, _FALLBACK_ACCENT),
+                title=fit_text(screen.name, text_width, options.title_font_size),
+                subtitle=fit_text(screen.route, text_width, options.detail_font_size),
+                accent_color=accent_color(screen.purpose),
             )
         )
     return nodes
@@ -392,7 +401,7 @@ def _route_edges(
     for plan in plans:
         flow = plan.flow
         waypoints = _waypoints(plan, tracks)
-        label = _fit_text(
+        label = fit_text(
             flow.trigger_label or flow.trigger.value,
             options.label_max_width,
             options.label_font_size,
@@ -722,7 +731,7 @@ def _place_label(
     if not label:
         return None
 
-    width = _text_width(label, font_size)
+    width = measure_text(label, font_size)
     height = font_size + 4
     segments = list(zip(waypoints, waypoints[1:]))
     # A lane is where a routed connector is easiest to follow, and a horizontal run
@@ -778,15 +787,20 @@ def _overlap_area(first: Rect, second: Rect) -> int:
     return max(width, 0) * max(height, 0)
 
 
-def _anchor_to_origin(
+def anchor_to_origin(
     app_name: str,
     nodes: Sequence[DiagramNode],
     edges: Sequence[DiagramEdge],
     options: RenderOptions,
+    groups: Sequence[DiagramGroup] = (),
+    legend: str = "",
 ) -> FlowDiagram:
-    """Add the title, size the canvas, and shift everything into positive space."""
-    # The canvas must cover cards, connector bends, and labels alike.
-    extents = [node.bounds for node in nodes]
+    """Add the title and legend, size the canvas, and shift everything into place.
+
+    The title is never shortened: the canvas grows to hold it.
+    """
+    # The canvas must cover panels, cards, connector bends, and labels alike.
+    extents = [group.bounds for group in groups] + [node.bounds for node in nodes]
     for edge in edges:
         extents.extend(
             Rect(x=point.x, y=point.y, width=0, height=0) for point in edge.waypoints
@@ -796,16 +810,29 @@ def _anchor_to_origin(
     content = bounding_rect(extents)
 
     title_size = options.title_font_size + 6
-    title = _fit_text(app_name, max(content.width, options.node_width), title_size)
+    title = app_name.strip()
+    top = content.y - options.row_gap
+    legend_bounds = None
+    if legend:
+        legend_height = options.detail_font_size + 4
+        legend_bounds = Rect(
+            x=content.x,
+            y=top - legend_height,
+            width=measure_text(legend, options.detail_font_size),
+            height=legend_height,
+        )
+        top = legend_bounds.y - 6
     title_bounds = Rect(
         x=content.x,
-        y=content.y - (title_size + 4) - options.row_gap,
-        width=_text_width(title, title_size),
+        y=top - (title_size + 4),
+        width=measure_text(title, title_size),
         height=title_size + 4,
     )
 
     # Layout works in unconstrained coordinates, so translate the result to the margin.
-    full = bounding_rect([content, title_bounds])
+    full = bounding_rect(
+        [content, title_bounds, *([legend_bounds] if legend_bounds else [])]
+    )
     dx = options.margin - full.x
     dy = options.margin - full.y
     padding = 2 * options.margin
@@ -818,6 +845,12 @@ def _anchor_to_origin(
             height=max(full.height + padding, padding),
         ),
         title_bounds=title_bounds.translated(dx, dy),
+        legend=legend,
+        legend_bounds=legend_bounds.translated(dx, dy) if legend_bounds else None,
+        groups=[
+            group.model_copy(update={"bounds": group.bounds.translated(dx, dy)})
+            for group in groups
+        ],
         nodes=[
             node.model_copy(update={"bounds": node.bounds.translated(dx, dy)})
             for node in nodes
@@ -848,19 +881,19 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default(size=size)
 
 
-def _text_width(text: str, size: int) -> int:
+def measure_text(text: str, size: int) -> int:
     """Measure the advance width of a string at the given size."""
     return int(_load_font(size).getlength(text))
 
 
-def _fit_text(text: str, max_width: int, size: int) -> str:
+def fit_text(text: str, max_width: int, size: int) -> str:
     """Shorten a string with an ellipsis until it fits the available width."""
     text = text.strip()
-    if not text or _text_width(text, size) <= max_width:
+    if not text or measure_text(text, size) <= max_width:
         return text
 
     # Trim one character at a time; strings at this scale make a search unnecessary.
     trimmed = text
-    while trimmed and _text_width(trimmed + _ELLIPSIS, size) > max_width:
+    while trimmed and measure_text(trimmed + _ELLIPSIS, size) > max_width:
         trimmed = trimmed[:-1]
     return trimmed + _ELLIPSIS if trimmed else ""
