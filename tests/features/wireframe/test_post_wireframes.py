@@ -33,8 +33,19 @@ def test_post_wireframes_returns_the_run_and_its_error_count(
 
     assert response.status_code == 201
     data = response.json()["data"]
-    assert set(data) == {"run_id", "errors_total"}
+    assert set(data) == {
+        "run_id",
+        "errors_total",
+        "summary",
+        "diagrams",
+        "suggestions",
+    }
     assert data["errors_total"] == 0
+    assert data["summary"]["app_name"] == "Shop"
+    assert (
+        data["diagrams"][0]["url"] == f"/wireframes/{data['run_id']}/diagrams/site-map"
+    )
+    assert data["suggestions"] == []
     assert [w.run_id for w in wireframe_repo.saved] == [data["run_id"]]
 
 

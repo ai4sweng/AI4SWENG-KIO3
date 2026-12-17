@@ -392,10 +392,6 @@ class NavigationFlowBase(StrictModel):
     condition: str = Field(
         default="", description="Condition required for the transition."
     )
-    is_primary: bool = Field(
-        default=True,
-        description="Whether the renderer shows this as a primary flow.",
-    )
 
 
 class WireframeTraceLink(StrictModel):

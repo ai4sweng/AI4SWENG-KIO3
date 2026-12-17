@@ -31,6 +31,7 @@ from tests.features.wireframe.factories import (
     FakeWireframeLLM,
     InMemoryWireframeRepository,
     RecordingLLMFactory,
+    ARTIFACTS,
     make_feedback_request,
     make_requirement_payload,
     make_skeleton,
@@ -163,6 +164,8 @@ def test_the_agent_returns_the_refinement_in_the_wireframes_field(
         parent_run_id="a1",
         errors_total=0,
         feedback_requests=[make_feedback_request("FB-1", FEEDBACK)],
+        summary=ARTIFACTS["summary"],
+        diagrams=ARTIFACTS["diagrams"],
     )
 
     async def fake_refine(deps: ToolDependencies, session_id: str):

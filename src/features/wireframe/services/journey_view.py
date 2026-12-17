@@ -176,7 +176,11 @@ def build_journey_diagram(
     if any(edge.kind is DiagramEdgeKind.broken for edge in edges):
         legend.append("Red: no link between the steps")
     return anchor_to_origin(
-        _title(skeleton, journey), nodes, edges, options, legend=" · ".join(legend)
+        journey_title(skeleton, journey),
+        nodes,
+        edges,
+        options,
+        legend=" · ".join(legend),
     )
 
 
@@ -259,12 +263,13 @@ def _optional_runs(journey: UserJourney) -> list[tuple[int, int]]:
     return runs
 
 
-def _title(skeleton: WireframeSkeletonSpec, journey: UserJourney) -> str:
+def journey_title(skeleton: WireframeSkeletonSpec, journey: UserJourney) -> str:
     """The journey's name, its actor and the user stories it completes."""
     actors = {
         actor.id: actor.name for actor in skeleton.information_architecture.actors
     }
     parts = [journey.name, actors.get(journey.actor_id, journey.actor_id)]
     if journey.user_story_ids:
-        parts.append("stories " + ", ".join(journey.user_story_ids))
+        noun = "story" if len(journey.user_story_ids) == 1 else "stories"
+        parts.append(f"{noun} " + ", ".join(journey.user_story_ids))
     return " · ".join(parts)

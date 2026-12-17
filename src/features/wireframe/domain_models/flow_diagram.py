@@ -31,6 +31,15 @@ class DiagramEdgeKind(str, Enum):
     tree = "tree"
 
 
+class DiagramView(str, Enum):
+    """
+    The kinds of diagram a run has.
+    """
+
+    site_map = "site_map"
+    journey = "journey"
+
+
 class NodeStyle(str, Enum):
     """
     How a node is drawn: a screen card, a heading, or a plain item of a list.
@@ -220,9 +229,12 @@ class DiagramEdge(StrictModel):
         default=None,
         description="Placed label box, or null when the edge carries no label.",
     )
-    is_primary: bool = Field(
+    main_path: bool = Field(
         default=True,
-        description="Whether the renderer draws this as a primary flow.",
+        description=(
+            "Whether a flow connector belongs to a main path and is drawn dark "
+            "rather than faint."
+        ),
     )
 
 

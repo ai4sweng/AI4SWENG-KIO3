@@ -52,7 +52,12 @@ async def test_tool_generates_from_session_requirements_and_user_stories() -> No
 
     result = await tools.generate_wireframes(make_deps(session, factory), session_id)
 
-    assert result == GenerateWireframesOut(run_id=result.run_id, errors_total=0)
+    assert isinstance(result, GenerateWireframesOut)
+    assert result.errors_total == 0
+    assert [diagram.id for diagram in result.diagrams] == [
+        "site-map",
+        "journey-jrn-1",
+    ]
     stored = session.get_value(session_id, "wireframes", Wireframe)
     assert stored.run_id == result.run_id
     assert factory.requested == [("openai", "gpt-6-luna")]

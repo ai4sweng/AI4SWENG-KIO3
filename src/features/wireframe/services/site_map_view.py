@@ -121,7 +121,7 @@ def build_site_map(
     if any(node.subtitle for node in nodes):
         legend.append("template: one page per item, such as a product")
     return anchor_to_origin(
-        f"{skeleton.app_name} · Site map",
+        site_map_title(skeleton),
         nodes,
         edges,
         options,
@@ -210,6 +210,11 @@ def _hierarchy(
         children[None].append(_OTHER_PAGES)
         children[_OTHER_PAGES] = others
     return children
+
+
+def site_map_title(skeleton: WireframeSkeletonSpec) -> str:
+    """The title of the site map."""
+    return f"{skeleton.app_name} · Site map"
 
 
 def _depth_first(home: str, children: dict[str | None, list[str]]):

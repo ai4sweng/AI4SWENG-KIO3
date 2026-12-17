@@ -26,6 +26,7 @@ from src.features.wireframe.domain_models.wireframe import (
     WireframeTraceLink,
 )
 from src.features.wireframe.models import Wireframe
+from src.features.wireframe.schemas import GenerateWireframesOut
 from src.features.wireframe.structured_output import (
     WireframeFeedbackRefinement,
     WireframeSkeletonSpec,
@@ -33,12 +34,6 @@ from src.features.wireframe.structured_output import (
 
 REQUIREMENT_REF = "SW-FUNC-001"
 USER_STORY_ID = 1
-
-# What a successful generate_wireframes call returns, as the agent tests expect it.
-ARTIFACTS: dict[str, Any] = {
-    "run_id": "6f1c2a9e-0d4b-4c51-9a37-2b8e5d7f1c03",
-    "errors_total": 0,
-}
 
 
 def make_requirement_payload(**overrides: Any) -> dict[str, Any]:
@@ -441,6 +436,28 @@ def make_judgement() -> WireframeJudgement:
             )
         ],
     )
+
+
+def make_wireframe(
+    run_id: str = "6f1c2a9e-0d4b-4c51-9a37-2b8e5d7f1c03", **overrides: Any
+) -> Wireframe:
+    """A stored run of ``make_skeleton``, judged and without errors."""
+    fields: dict[str, Any] = {
+        "run_id": run_id,
+        "input_requirements": [make_requirement_payload()],
+        "input_user_stories": [make_user_story_payload()],
+        "skeleton": make_skeleton().model_dump(mode="json"),
+        "validation_issues": [],
+        "judgement": make_judgement().model_dump(mode="json"),
+        "feedback_requests": [],
+    }
+    return Wireframe(**{**fields, **overrides})
+
+
+# What a successful generate_wireframes call returns, as the agent tests expect it.
+ARTIFACTS: dict[str, Any] = GenerateWireframesOut.from_wireframe(
+    make_wireframe()
+).model_dump(mode="json")
 
 
 class FakeWireframeLLM:

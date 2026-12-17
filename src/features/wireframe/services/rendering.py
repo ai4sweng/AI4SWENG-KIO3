@@ -265,8 +265,8 @@ def _draw_edge(
 ) -> None:
     """Paint one connector, its arrow head, and its label."""
     if edge.kind is DiagramEdgeKind.flow:
-        color = PRIMARY_EDGE if edge.is_primary else SECONDARY_EDGE
-        width, dashed = (2 if edge.is_primary else 1), False
+        color = PRIMARY_EDGE if edge.main_path else SECONDARY_EDGE
+        width, dashed = (2 if edge.main_path else 1), False
     else:
         color, width, dashed = _EDGE_STYLES[edge.kind]
 

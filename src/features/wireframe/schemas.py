@@ -1,13 +1,17 @@
 """API request and response schemas for wireframe generation."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.core.schemas import LLMParameters
 from src.features.wireframe.domain_models.feedback import FeedbackRequest
+from src.features.wireframe.domain_models.flow_diagram import DiagramView
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
+from src.features.wireframe.domain_models.run_summary import RunSummary
 from src.features.wireframe.models import Wireframe
+from src.features.wireframe.services.diagram_catalog import list_diagrams
+from src.features.wireframe.services.run_summary import summarize_run
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 
@@ -66,6 +70,31 @@ class GenerateWireframesIn(BaseModel):
 
 
 # -------------------------
+# Run overview, shared by the generation and refinement responses
+# -------------------------
+
+# Where a client fetches one diagram of a run.
+DIAGRAM_URL = "/wireframes/{run_id}/diagrams/{diagram_id}"
+
+
+class DiagramOut(BaseModel):
+    """One diagram of a run, and where to fetch its image."""
+
+    id: str
+    view: DiagramView
+    title: str
+    description: str
+    url: str
+
+
+class SuggestionOut(BaseModel):
+    """A question or a suggestion for the user about the run."""
+
+    type: Literal["question", "suggestion"]
+    text: str
+
+
+# -------------------------
 # POST /wireframes/ - response
 # -------------------------
 
@@ -73,12 +102,17 @@ class GenerateWireframesIn(BaseModel):
 class GenerateWireframesOut(BaseModel):
     run_id: str
     errors_total: int
+    summary: RunSummary
+    diagrams: list[DiagramOut]
+    # Reserved for questions and suggestions to the user: none is produced yet.
+    suggestions: list[SuggestionOut] = Field(default_factory=list)
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
         return cls(
             run_id=wireframe.run_id,
             errors_total=_count_errors(wireframe),
+            **_overview(wireframe),
         )
 
 
@@ -143,6 +177,10 @@ class RefineWireframesOut(BaseModel):
     # Every request the new skeleton reflects: the inherited ones first, then
     # the ones extracted from this feedback.
     feedback_requests: list[FeedbackRequest]
+    summary: RunSummary
+    diagrams: list[DiagramOut]
+    # Reserved for questions and suggestions to the user: none is produced yet.
+    suggestions: list[SuggestionOut] = Field(default_factory=list)
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
@@ -151,6 +189,7 @@ class RefineWireframesOut(BaseModel):
             parent_run_id=wireframe.parent_run_id,
             errors_total=_count_errors(wireframe),
             feedback_requests=wireframe.feedback_requests,
+            **_overview(wireframe),
         )
 
 
@@ -161,3 +200,24 @@ class RefineWireframesOut(BaseModel):
 
 def _count_errors(wireframe: Wireframe) -> int:
     return sum(issue["severity"] == "error" for issue in wireframe.validation_issues)
+
+
+def _overview(wireframe: Wireframe) -> dict[str, Any]:
+    """The summary and the diagram list of a run, as the response fields take them."""
+    skeleton = WireframeSkeletonSpec.model_validate(wireframe.skeleton)
+    judgement = None
+    if wireframe.judgement is not None:
+        judgement = WireframeJudgement.model_validate(wireframe.judgement)
+    return {
+        "summary": summarize_run(skeleton, judgement),
+        "diagrams": [
+            DiagramOut(
+                id=entry.id,
+                view=entry.view,
+                title=entry.title,
+                description=entry.description,
+                url=DIAGRAM_URL.format(run_id=wireframe.run_id, diagram_id=entry.id),
+            )
+            for entry in list_diagrams(skeleton)
+        ],
+    }

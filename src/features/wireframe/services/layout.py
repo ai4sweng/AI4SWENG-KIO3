@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
+from itertools import pairwise
 
 from PIL import ImageFont
 
@@ -105,11 +106,35 @@ def build_flow_diagram(
         and flow.from_screen != flow.to_screen
     ]
 
-    ranks = _assign_ranks(screens, flows)
+    main_flows = _journey_flow_ids(skeleton, flows)
+    ranks = _assign_ranks(screens, flows, main_flows)
     orders = _assign_orders(screens, ranks, flows)
     nodes = _place_nodes(screens, ranks, orders, options)
-    edges = _route_edges({node.screen_id: node for node in nodes}, flows, options)
-    return anchor_to_origin(skeleton.app_name, nodes, edges, options)
+    edges = _route_edges(
+        {node.screen_id: node for node in nodes}, flows, main_flows, options
+    )
+    return anchor_to_origin(audit_title(skeleton), nodes, edges, options)
+
+
+def audit_title(skeleton: WireframeSkeletonSpec) -> str:
+    """The title of the diagram of every screen and flow."""
+    return f"{skeleton.app_name} · All screens and flows"
+
+
+def _journey_flow_ids(
+    skeleton: WireframeSkeletonSpec, flows: Sequence[NavigationFlowBase]
+) -> set[str]:
+    """Return the flows that some journey walks, from one of its steps to the next.
+
+    The journeys are the skeleton's main paths, so their flows form the spine of the
+    layout and are drawn dark.
+    """
+    walked = {
+        (step.screen_id, following.screen_id)
+        for journey in skeleton.information_architecture.journeys
+        for step, following in pairwise(journey.steps)
+    }
+    return {flow.id for flow in flows if (flow.from_screen, flow.to_screen) in walked}
 
 
 def accent_color(purpose: ScreenPurpose | None) -> str:
@@ -124,25 +149,27 @@ def diagram_font(size: int) -> ImageFont.FreeTypeFont:
 
 
 def _assign_ranks(
-    screens: Sequence[UIScreenBase], flows: Sequence[NavigationFlowBase]
+    screens: Sequence[UIScreenBase],
+    flows: Sequence[NavigationFlowBase],
+    main_flows: set[str],
 ) -> dict[str, int]:
-    """Assign each screen a column so that the primary flows read left to right.
+    """Assign each screen a column so that the journeys read left to right.
 
     Placing screens by their shortest distance from an entry lets a shortcut decide the
-    layout: a Home -> Cart link puts the cart in the second column, and the main
-    journey's Detail -> Cart step then has to be drawn backwards. The primary flows are
-    the journey the skeleton marks as its main path, so they are laid out first as a
+    layout: a Home -> Cart link puts the cart in the second column, and the purchase
+    journey's Detail -> Cart step then has to be drawn backwards. The flows the
+    journeys walk are the skeleton's main paths, so they are laid out first as a
     spine and every other screen is placed around it.
     """
     screen_ids = [screen.id for screen in screens]
     outgoing: dict[str, list[str]] = {screen_id: [] for screen_id in screen_ids}
-    primary_outgoing: dict[str, list[str]] = {screen_id: [] for screen_id in screen_ids}
+    main_outgoing: dict[str, list[str]] = {screen_id: [] for screen_id in screen_ids}
     incoming_count: dict[str, int] = {screen_id: 0 for screen_id in screen_ids}
 
     for flow in flows:
         outgoing[flow.from_screen].append(flow.to_screen)
-        if flow.is_primary:
-            primary_outgoing[flow.from_screen].append(flow.to_screen)
+        if flow.id in main_flows:
+            main_outgoing[flow.from_screen].append(flow.to_screen)
         incoming_count[flow.to_screen] += 1
 
     # A fully cyclic graph has no natural entry, so one is chosen by purpose then ID.
@@ -150,7 +177,7 @@ def _assign_ranks(
     if not entries and screen_ids:
         entries = [_fallback_entry(screens)]
 
-    ranks = _spine_ranks(entries, primary_outgoing)
+    ranks = _spine_ranks(entries, main_outgoing)
     _attach_to_nearest(ranks, outgoing)
 
     # Screens the traversal never reached are placed in a trailing column, not dropped.
@@ -163,13 +190,13 @@ def _assign_ranks(
 
 
 def _spine_ranks(
-    entries: Sequence[str], primary_outgoing: Mapping[str, list[str]]
+    entries: Sequence[str], main_outgoing: Mapping[str, list[str]]
 ) -> dict[str, int]:
-    """Rank the screens reachable from an entry through primary flows alone.
+    """Rank the screens reachable from an entry through main flows alone.
 
-    Each spine screen goes one column past the furthest primary step leading to it,
-    so every primary flow on the spine points forward. A longest path only exists
-    without cycles, so the primary flows that return to a screen still being explored,
+    Each spine screen goes one column past the furthest main step leading to it,
+    so every main flow on the spine points forward. A longest path only exists
+    without cycles, so the main flows that return to a screen still being explored,
     such as Detail -> back to Catalog, are set aside first.
     """
     forward: dict[str, list[str]] = defaultdict(list)
@@ -180,7 +207,7 @@ def _spine_ranks(
     def explore(screen_id: str) -> None:
         visited.add(screen_id)
         on_path.add(screen_id)
-        for target in sorted(primary_outgoing[screen_id]):
+        for target in sorted(main_outgoing[screen_id]):
             if target in on_path:
                 continue
             forward[screen_id].append(target)
@@ -361,6 +388,7 @@ def _place_nodes(
 def _route_edges(
     nodes_by_id: dict[str, DiagramNode],
     flows: Sequence[NavigationFlowBase],
+    main_flows: set[str],
     options: RenderOptions,
 ) -> list[DiagramEdge]:
     """Compute the connector path and label box of every flow.
@@ -424,7 +452,7 @@ def _route_edges(
                 waypoints=waypoints,
                 label=label,
                 label_bounds=label_bounds,
-                is_primary=flow.is_primary,
+                main_path=flow.id in main_flows,
             )
         )
     return edges

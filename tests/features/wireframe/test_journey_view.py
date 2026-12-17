@@ -60,7 +60,7 @@ def test_each_step_is_a_card_in_one_row_in_order():
     lefts = [node.bounds.x for node in diagram.nodes]
     assert lefts == sorted(lefts)
     assert len({node.bounds.y for node in diagram.nodes}) == 1
-    assert diagram.app_name == "Buy a product · Customer · stories 1"
+    assert diagram.app_name == "Buy a product · Customer · story 1"
 
 
 def test_each_connector_says_how_the_journey_moves_on():

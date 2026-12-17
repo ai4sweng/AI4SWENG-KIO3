@@ -1,6 +1,11 @@
+from dataclasses import dataclass
+
 from src.features.wireframe.domain_models.wireframe import (
+    InformationArchitecture,
+    JourneyStep,
     NavigationFlowBase,
     UIScreenBase,
+    UserJourney,
 )
 from src.features.wireframe.services.layout import build_flow_diagram
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
@@ -20,21 +25,52 @@ def _screen(
     )
 
 
-def _flow(
-    flow_id: str, source: str, target: str, is_primary: bool = True
-) -> NavigationFlowBase:
-    return NavigationFlowBase(
-        id=flow_id,
-        from_screen=source,
-        to_screen=target,
-        trigger="navigation",
-        trigger_label="Continue",
-        is_primary=is_primary,
+@dataclass(frozen=True)
+class _Flow:
+    """A test flow, and whether a journey walks it."""
+
+    flow: NavigationFlowBase
+    main: bool
+
+
+def _flow(flow_id: str, source: str, target: str, main: bool = True) -> _Flow:
+    return _Flow(
+        NavigationFlowBase(
+            id=flow_id,
+            from_screen=source,
+            to_screen=target,
+            trigger="navigation",
+            trigger_label="Continue",
+        ),
+        main,
     )
 
 
-def _skeleton(screens: list, flows: list) -> WireframeSkeletonSpec:
-    return WireframeSkeletonSpec(app_name="Test app", screens=screens, flows=flows)
+def _journey(journey_id: str, *screen_ids: str) -> UserJourney:
+    return UserJourney(
+        id=journey_id,
+        name="Main path",
+        actor_id="ACT-1",
+        user_story_ids=["US-1"],
+        steps=[
+            JourneyStep(screen_id=screen_id, optional=False) for screen_id in screen_ids
+        ],
+    )
+
+
+def _skeleton(screens: list, flows: list[_Flow]) -> WireframeSkeletonSpec:
+    """A skeleton in which a two-step journey walks each main flow."""
+    main_flows = [item.flow for item in flows if item.main]
+    journeys = [
+        _journey(f"JRN-{index}", flow.from_screen, flow.to_screen)
+        for index, flow in enumerate(main_flows, start=1)
+    ]
+    return WireframeSkeletonSpec(
+        app_name="Test app",
+        information_architecture=InformationArchitecture(journeys=journeys),
+        screens=screens,
+        flows=[item.flow for item in flows],
+    )
 
 
 def _ranks(diagram) -> dict[str, int]:
@@ -170,8 +206,8 @@ def test_self_loops_are_left_out_of_the_diagram():
     assert [edge.flow_id for edge in diagram.edges] == ["FLOW-001"]
 
 
-def test_primary_flows_point_forward_despite_a_shortcut():
-    # Home -> Cart reaches the cart sooner, but must not turn the main journey's
+def test_journey_flows_point_forward_despite_a_shortcut():
+    # Home -> Cart reaches the cart sooner, but must not turn the purchase journey's
     # Detail -> Cart step into a backward connector.
     skeleton = _skeleton(
         [
@@ -182,7 +218,7 @@ def test_primary_flows_point_forward_despite_a_shortcut():
         ],
         [
             _flow("FLOW-001", "SCR-001", "SCR-002"),
-            _flow("FLOW-002", "SCR-001", "SCR-004", is_primary=False),
+            _flow("FLOW-002", "SCR-001", "SCR-004", main=False),
             _flow("FLOW-003", "SCR-002", "SCR-003"),
             _flow("FLOW-004", "SCR-003", "SCR-004"),
             _flow("FLOW-005", "SCR-003", "SCR-002"),
@@ -208,8 +244,8 @@ def test_screens_off_the_spine_follow_their_nearest_source():
         [
             _flow("FLOW-001", "SCR-001", "SCR-002"),
             _flow("FLOW-002", "SCR-002", "SCR-003"),
-            _flow("FLOW-003", "SCR-003", "SCR-004", is_primary=False),
-            _flow("FLOW-004", "SCR-002", "SCR-004", is_primary=False),
+            _flow("FLOW-003", "SCR-003", "SCR-004", main=False),
+            _flow("FLOW-004", "SCR-002", "SCR-004", main=False),
         ],
     )
 
@@ -218,19 +254,45 @@ def test_screens_off_the_spine_follow_their_nearest_source():
     assert _ranks(diagram)["SCR-004"] == 2
 
 
-def test_without_primary_flows_screens_follow_their_shortest_path():
+def test_without_journeys_screens_follow_their_shortest_path():
     skeleton = _skeleton(
         [_screen("SCR-001", "Home", "home"), _screen("SCR-002"), _screen("SCR-003")],
         [
-            _flow("FLOW-001", "SCR-001", "SCR-002", is_primary=False),
-            _flow("FLOW-002", "SCR-002", "SCR-003", is_primary=False),
-            _flow("FLOW-003", "SCR-001", "SCR-003", is_primary=False),
+            _flow("FLOW-001", "SCR-001", "SCR-002", main=False),
+            _flow("FLOW-002", "SCR-002", "SCR-003", main=False),
+            _flow("FLOW-003", "SCR-001", "SCR-003", main=False),
         ],
     )
 
     diagram = build_flow_diagram(skeleton)
 
     assert _ranks(diagram) == {"SCR-001": 0, "SCR-002": 1, "SCR-003": 1}
+
+
+def test_flows_walked_by_a_journey_are_drawn_as_main_paths():
+    flows = [
+        _flow("FLOW-001", "SCR-001", "SCR-002", main=False),
+        _flow("FLOW-002", "SCR-002", "SCR-003", main=False),
+        _flow("FLOW-003", "SCR-001", "SCR-003", main=False),
+    ]
+    skeleton = WireframeSkeletonSpec(
+        app_name="Test app",
+        information_architecture=InformationArchitecture(
+            journeys=[_journey("JRN-1", "SCR-001", "SCR-002", "SCR-003")]
+        ),
+        screens=[
+            _screen("SCR-001", "Home", "home"),
+            _screen("SCR-002"),
+            _screen("SCR-003"),
+        ],
+        flows=[item.flow for item in flows],
+    )
+
+    diagram = build_flow_diagram(skeleton)
+
+    main_paths = {edge.flow_id: edge.main_path for edge in diagram.edges}
+    assert main_paths == {"FLOW-001": True, "FLOW-002": True, "FLOW-003": False}
+    assert _ranks(diagram) == {"SCR-001": 0, "SCR-002": 1, "SCR-003": 2}
 
 
 def test_no_two_screen_cards_overlap():
@@ -300,7 +362,7 @@ def test_a_skip_crosses_the_columns_above_every_card():
         [
             _flow("FLOW-001", "SCR-001", "SCR-002"),
             _flow("FLOW-002", "SCR-002", "SCR-003"),
-            _flow("FLOW-003", "SCR-001", "SCR-003", is_primary=False),
+            _flow("FLOW-003", "SCR-001", "SCR-003", main=False),
         ],
     )
 
@@ -347,18 +409,18 @@ def test_no_connector_passes_behind_a_card():
             _flow("FLOW-003", "SCR-003", "SCR-004"),
             _flow("FLOW-004", "SCR-004", "SCR-005"),
             # A column of four cards.
-            _flow("FLOW-005", "SCR-004", "SCR-006", is_primary=False),
-            _flow("FLOW-006", "SCR-004", "SCR-007", is_primary=False),
-            _flow("FLOW-007", "SCR-004", "SCR-008", is_primary=False),
+            _flow("FLOW-005", "SCR-004", "SCR-006", main=False),
+            _flow("FLOW-006", "SCR-004", "SCR-007", main=False),
+            _flow("FLOW-007", "SCR-004", "SCR-008", main=False),
             # Skips, backward connectors, step-backs, and a same-column flow.
-            _flow("FLOW-008", "SCR-001", "SCR-004", is_primary=False),
-            _flow("FLOW-009", "SCR-002", "SCR-007", is_primary=False),
-            _flow("FLOW-010", "SCR-008", "SCR-002", is_primary=False),
-            _flow("FLOW-011", "SCR-006", "SCR-001", is_primary=False),
-            _flow("FLOW-012", "SCR-007", "SCR-004", is_primary=False),
-            _flow("FLOW-013", "SCR-005", "SCR-008", is_primary=False),
-            _flow("FLOW-014", "SCR-008", "SCR-009", is_primary=False),
-            _flow("FLOW-015", "SCR-009", "SCR-003", is_primary=False),
+            _flow("FLOW-008", "SCR-001", "SCR-004", main=False),
+            _flow("FLOW-009", "SCR-002", "SCR-007", main=False),
+            _flow("FLOW-010", "SCR-008", "SCR-002", main=False),
+            _flow("FLOW-011", "SCR-006", "SCR-001", main=False),
+            _flow("FLOW-012", "SCR-007", "SCR-004", main=False),
+            _flow("FLOW-013", "SCR-005", "SCR-008", main=False),
+            _flow("FLOW-014", "SCR-008", "SCR-009", main=False),
+            _flow("FLOW-015", "SCR-009", "SCR-003", main=False),
         ],
     )
 
