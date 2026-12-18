@@ -167,7 +167,7 @@ def test_functional_refinement_accepts_an_improved_candidate(monkeypatch):
     )
     monkeypatch.setattr(
         functional_refinement,
-        "validate_and_refine_skeleton_integrity",
+        "validate_and_repair_skeleton",
         validate_candidate,
     )
     monkeypatch.setattr(functional_refinement, "judge_skeleton", judge_candidate)
@@ -213,7 +213,7 @@ def test_functional_refinement_retries_after_a_non_improving_candidate(monkeypat
     )
     monkeypatch.setattr(
         functional_refinement,
-        "validate_and_refine_skeleton_integrity",
+        "validate_and_repair_skeleton",
         validate_candidate,
     )
     monkeypatch.setattr(functional_refinement, "judge_skeleton", judge_candidate)
@@ -259,7 +259,7 @@ def test_functional_refinement_retries_after_a_provider_failure(monkeypatch):
     )
     monkeypatch.setattr(
         functional_refinement,
-        "validate_and_refine_skeleton_integrity",
+        "validate_and_repair_skeleton",
         validate_candidate,
     )
     monkeypatch.setattr(functional_refinement, "judge_skeleton", judge_candidate)

@@ -9,7 +9,7 @@ from src.features.wireframe.schemas import (
     UserStoryIn,
 )
 from src.features.wireframe.services.prompting import build_skeleton_prompt
-from src.features.wireframe.services.setup import (
+from src.features.wireframe.handlers.generate_wireframes import (
     prepare_requirements,
     prepare_user_stories,
 )

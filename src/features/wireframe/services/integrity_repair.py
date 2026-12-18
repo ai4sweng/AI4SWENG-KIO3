@@ -1,4 +1,12 @@
-"""Bounded LLM repair helpers for validated wireframe skeletons."""
+"""The repair of a skeleton's integrity errors by the LLM, a bounded number of times.
+
+Validation finds what is wrong with a skeleton by rule. When it finds errors, the
+LLM gets the skeleton and the issues and returns a corrected skeleton, which is
+validated again and kept only when it scores better: fewer errors, or as many errors
+and fewer warnings. Warnings travel along with the errors but never start a repair
+on their own. When a repair fails or the errors outlast every attempt, a process
+note says so among the issues.
+"""
 
 from collections.abc import Sequence
 
@@ -9,14 +17,14 @@ from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe.services.navigation import drop_redundant_flows
-from src.features.wireframe.services.prompting import build_structural_refinement_prompt
+from src.features.wireframe.services.prompting import build_repair_prompt
 from src.features.wireframe.services.integrity_validation import (
     validate_skeleton_integrity,
 )
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
-
-MAX_REFINEMENT_ATTEMPTS = 2
+# Most repairs one validation may ask the LLM for.
+MAX_REPAIR_ATTEMPTS = 2
 
 
 def _issue_score(issues: Sequence[WireframeValidationIssue]) -> tuple[int, int]:
@@ -32,44 +40,39 @@ def _has_errors(issues: Sequence[WireframeValidationIssue]) -> bool:
     return any(issue.severity == "error" for issue in issues)
 
 
-async def refine_skeleton(
+async def repair_skeleton(
     llm: ILLM,
     skeleton: WireframeSkeletonSpec,
     issues: list[WireframeValidationIssue],
     requirements: Sequence[FormalRequirement],
     user_stories: Sequence[FormalUserStory],
 ) -> WireframeSkeletonSpec:
-    """Request a complete corrected skeleton from the LLM."""
-    prompt = build_structural_refinement_prompt(
-        skeleton,
-        issues,
-        requirements,
-        user_stories,
-    )
+    """Ask the LLM for a complete skeleton with the issues corrected."""
+    prompt = build_repair_prompt(skeleton, issues, requirements, user_stories)
     candidate = await llm.generate_structured(prompt, WireframeSkeletonSpec)
     return drop_redundant_flows(candidate)
 
 
-async def validate_and_refine_skeleton_integrity(
+async def validate_and_repair_skeleton(
     llm: ILLM,
     skeleton: WireframeSkeletonSpec,
     requirements: Sequence[FormalRequirement],
     user_stories: Sequence[FormalUserStory],
     *,
-    max_attempts: int = MAX_REFINEMENT_ATTEMPTS,
+    max_attempts: int = MAX_REPAIR_ATTEMPTS,
 ) -> tuple[WireframeSkeletonSpec, list[WireframeValidationIssue]]:
-    """Validate a skeleton and retain the best bounded LLM repair.
+    """Validate a skeleton and keep the best of a bounded number of repairs.
 
-    Only errors start a repair; warnings are reported and reach the repair
-    alongside any error, but never start one on their own. The returned issues combine findings from the retained skeleton with process
-    outcomes recorded while attempting refinement. Process outcomes explain why
-    a repair was not applied; they do not describe a defect in the skeleton.
+    Only errors start a repair; warnings reach the repair alongside any error, but
+    never start one on their own. The returned issues are those of the skeleton
+    kept, followed by the process notes of the repair: they explain why a repair
+    was not applied, and do not describe a defect of the skeleton.
     """
     # Establish the initial candidate and collect process outcomes separately.
     issues = validate_skeleton_integrity(skeleton, requirements, user_stories)
 
-    # This remains empty when no repair is needed or every attempted repair improves.
-    # It contains refinement_failed or refinement_not_improved otherwise.
+    # Empty when no repair is needed or the repairs remove every error; otherwise it
+    # holds repair_failed or repair_max_attempts.
     outcome_issues: list[WireframeValidationIssue] = []
 
     # Try at most the configured number of repairs, retaining only score improvements.
@@ -80,20 +83,20 @@ async def validate_and_refine_skeleton_integrity(
 
         # Record the failed attempt while preserving the current best skeleton issues.
         try:
-            candidate = await refine_skeleton(
+            candidate = await repair_skeleton(
                 llm, skeleton, issues, requirements, user_stories
             )
         except Exception as exc:
-            logger.warning("Refinement attempt {} failed: {}", attempt, exc)
+            logger.warning("Repair attempt {} failed: {}", attempt, exc)
             outcome_issues.append(
                 WireframeValidationIssue(
-                    code="refinement_failed",
+                    code="repair_failed",
                     message=(
-                        f"Refinement attempt {attempt} failed; retained the best "
-                        "candidate."
+                        f"Repair attempt {attempt} failed; kept the best skeleton so "
+                        "far."
                     ),
                     severity="warning",
-                    entity_type="refinement",
+                    entity_type="repair",
                 )
             )
             break
@@ -106,7 +109,7 @@ async def validate_and_refine_skeleton_integrity(
         )
         candidate_score = _issue_score(candidate_issues)
         logger.info(
-            "Refinement attempt {}: score {} -> {}",
+            "Repair attempt {}: score {} -> {}",
             attempt,
             current_score,
             candidate_score,
@@ -119,15 +122,15 @@ async def validate_and_refine_skeleton_integrity(
         if _has_errors(issues):
             outcome_issues.append(
                 WireframeValidationIssue(
-                    code="refinement_max_attempts",
+                    code="repair_max_attempts",
                     message=(
-                        f"Refinement reached the maximum of {max_attempts} attempts "
-                        "without resolving every error; retained the best candidate."
+                        f"The repair reached its maximum of {max_attempts} attempts "
+                        "without removing every error; kept the best skeleton so far."
                     ),
                     severity="warning",
-                    entity_type="refinement",
+                    entity_type="repair",
                 )
             )
 
-    # Return the retained skeleton's findings together with refinement process outcomes.
+    # The issues of the skeleton kept, then the process notes of the repair.
     return skeleton, [*issues, *outcome_issues]

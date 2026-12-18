@@ -92,9 +92,6 @@ class NavigationModel:
         self._global_targets = {
             screen.id: set(screen.global_navigation) for screen in skeleton.screens
         }
-        self._section_targets = {
-            screen.id: set(screen.section_navigation) for screen in skeleton.screens
-        }
 
         self.sign_in_screen_ids = {
             actor.sign_in_screen_id

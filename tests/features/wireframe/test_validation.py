@@ -21,10 +21,10 @@ from src.features.wireframe.domain_models.wireframe import (
     UIScreenBase,
     WireframeTraceLink,
 )
-from src.features.wireframe.services import integrity_refinement
+from src.features.wireframe.services import integrity_repair
 from src.features.wireframe.services.prompting import (
     build_skeleton_prompt,
-    build_structural_refinement_prompt,
+    build_repair_prompt,
 )
 from src.features.wireframe.services.integrity_validation import (
     validate_skeleton_integrity,
@@ -480,9 +480,9 @@ def test_handler_returns_skeleton_and_validation_issues(monkeypatch):
 
     stub_initial_generation(monkeypatch, skeleton)
     monkeypatch.setattr(
-        integrity_refinement,
-        "refine_skeleton",
-        lambda *_: (_ for _ in ()).throw(AssertionError("Refinement was called")),
+        integrity_repair,
+        "repair_skeleton",
+        lambda *_: (_ for _ in ()).throw(AssertionError("A repair was called")),
     )
 
     result = asyncio.run(
@@ -536,14 +536,14 @@ def test_handler_skips_judgement_when_structural_errors_remain(monkeypatch):
         trace_links=[make_trace("WTRACE-001", home.id)],
     )
 
-    async def refine_test_skeleton(*_args):
+    async def repair_test_skeleton(*_args):
         return skeleton
 
     async def judge_test_skeleton(*_args):
         raise AssertionError("Judgement should not be called")
 
     stub_initial_generation(monkeypatch, skeleton)
-    monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
+    monkeypatch.setattr(integrity_repair, "repair_skeleton", repair_test_skeleton)
     monkeypatch.setattr(generate_wireframes, "judge_skeleton", judge_test_skeleton)
 
     result = asyncio.run(
@@ -556,7 +556,7 @@ def test_handler_skips_judgement_when_structural_errors_remain(monkeypatch):
     assert "dangling_reference" in issue_codes(result.validation_issues)
 
 
-def test_handler_accepts_two_improving_refinement_rounds(monkeypatch):
+def test_handler_accepts_two_improving_repair_rounds(monkeypatch):
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/details")
     initial = WireframeSkeletonSpec(
@@ -579,11 +579,11 @@ def test_handler_accepts_two_improving_refinement_rounds(monkeypatch):
     )
     candidates = [first_round, second_round]
 
-    async def refine_test_skeleton(*_args):
+    async def repair_test_skeleton(*_args):
         return candidates.pop(0)
 
     stub_initial_generation(monkeypatch, initial)
-    monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
+    monkeypatch.setattr(integrity_repair, "repair_skeleton", repair_test_skeleton)
 
     result = asyncio.run(
         GenerateWireframesHandler(
@@ -597,7 +597,7 @@ def test_handler_accepts_two_improving_refinement_rounds(monkeypatch):
     assert issues == []
 
 
-def test_handler_retains_candidate_when_refinement_does_not_improve(monkeypatch):
+def test_handler_retains_candidate_when_a_repair_does_not_improve(monkeypatch):
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/details")
     # The detail screen has no trace link, which is an error and starts a repair.
@@ -609,11 +609,11 @@ def test_handler_retains_candidate_when_refinement_does_not_improve(monkeypatch)
         trace_links=[make_trace("WTRACE-001", home.id)],
     )
 
-    async def refine_test_skeleton(*_args):
+    async def repair_test_skeleton(*_args):
         return initial
 
     stub_initial_generation(monkeypatch, initial)
-    monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
+    monkeypatch.setattr(integrity_repair, "repair_skeleton", repair_test_skeleton)
 
     result = asyncio.run(
         GenerateWireframesHandler(
@@ -623,10 +623,10 @@ def test_handler_retains_candidate_when_refinement_does_not_improve(monkeypatch)
     accepted, issues = result_parts(result)
 
     assert accepted == initial
-    assert issue_codes(issues) == {"untraced_screen", "refinement_max_attempts"}
+    assert issue_codes(issues) == {"untraced_screen", "repair_max_attempts"}
 
 
-def test_handler_retains_candidate_when_refinement_fails(monkeypatch):
+def test_handler_retains_candidate_when_a_repair_fails(monkeypatch):
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/details")
     # The detail screen has no trace link, which is an error and starts a repair.
@@ -638,11 +638,11 @@ def test_handler_retains_candidate_when_refinement_fails(monkeypatch):
         trace_links=[make_trace("WTRACE-001", home.id)],
     )
 
-    async def refine_test_skeleton(*_args):
+    async def repair_test_skeleton(*_args):
         raise RuntimeError("provider unavailable")
 
     stub_initial_generation(monkeypatch, initial)
-    monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
+    monkeypatch.setattr(integrity_repair, "repair_skeleton", repair_test_skeleton)
 
     result = asyncio.run(
         GenerateWireframesHandler(
@@ -652,10 +652,10 @@ def test_handler_retains_candidate_when_refinement_fails(monkeypatch):
     accepted, issues = result_parts(result)
 
     assert accepted == initial
-    assert issue_codes(issues) == {"untraced_screen", "refinement_failed"}
+    assert issue_codes(issues) == {"untraced_screen", "repair_failed"}
 
 
-def test_handler_retries_after_a_non_improving_refinement(monkeypatch):
+def test_handler_retries_after_a_non_improving_repair(monkeypatch):
     home = make_screen("SCR-001", "/")
     detail = make_screen("SCR-002", "/details")
     # The detail screen has no trace link, which is an error and starts a repair.
@@ -676,11 +676,11 @@ def test_handler_retries_after_a_non_improving_refinement(monkeypatch):
     )
     candidates = [initial, improved]
 
-    async def refine_test_skeleton(*_args):
+    async def repair_test_skeleton(*_args):
         return candidates.pop(0)
 
     stub_initial_generation(monkeypatch, initial)
-    monkeypatch.setattr(integrity_refinement, "refine_skeleton", refine_test_skeleton)
+    monkeypatch.setattr(integrity_repair, "repair_skeleton", repair_test_skeleton)
 
     result = asyncio.run(
         GenerateWireframesHandler(
@@ -711,9 +711,9 @@ def test_handler_does_not_repair_warnings_alone(monkeypatch):
 
     stub_initial_generation(monkeypatch, initial)
     monkeypatch.setattr(
-        integrity_refinement,
-        "refine_skeleton",
-        lambda *_: (_ for _ in ()).throw(AssertionError("Refinement was called")),
+        integrity_repair,
+        "repair_skeleton",
+        lambda *_: (_ for _ in ()).throw(AssertionError("A repair was called")),
     )
 
     result = asyncio.run(
@@ -727,13 +727,13 @@ def test_handler_does_not_repair_warnings_alone(monkeypatch):
     assert issue_codes(issues) == {"missing_trigger_label"}
 
 
-def test_refinement_prompt_contains_context_and_generation_prompt_uses_trace_inputs():
+def test_repair_prompt_contains_context_and_generation_prompt_uses_trace_inputs():
     home = make_screen("SCR-001", "/")
     skeleton = WireframeSkeletonSpec(app_name="Test application", screens=[home])
     requirements, user_stories = make_inputs()
     issues = validate_skeleton_integrity(skeleton, requirements, user_stories)
 
-    refinement_prompt = build_structural_refinement_prompt(
+    repair_prompt = build_repair_prompt(
         skeleton,
         issues,
         requirements,
@@ -741,11 +741,11 @@ def test_refinement_prompt_contains_context_and_generation_prompt_uses_trace_inp
     )
     generation_prompt = build_skeleton_prompt(requirements, user_stories, [])
 
-    assert '"app_name": "Test application"' in refinement_prompt
-    assert "unreachable_screen" in refinement_prompt
-    assert "REQ-001" in refinement_prompt
-    assert "US-001" in refinement_prompt
-    assert "WireframeSkeletonSpec" in refinement_prompt
+    assert '"app_name": "Test application"' in repair_prompt
+    assert "unreachable_screen" in repair_prompt
+    assert "REQ-001" in repair_prompt
+    assert "US-001" in repair_prompt
+    assert "WireframeSkeletonSpec" in repair_prompt
     assert "from_input" in generation_prompt
     assert "from_requirement" not in generation_prompt
     assert "from_user_story" not in generation_prompt

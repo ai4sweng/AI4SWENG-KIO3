@@ -1,3 +1,9 @@
+"""Generation of a run: from requirements and user stories to a stored skeleton.
+
+The handler turns the API input into domain models, which is where the API meets
+the domain, then runs each stage of the pipeline and saves the run.
+"""
+
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -14,6 +20,8 @@ from src.core.exceptions.base import (
     ValidationException,
 )
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
+from src.features.wireframe.domain_models.requirements import FormalRequirement
+from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe.models import Wireframe
 from src.features.wireframe.services.development_output import (
@@ -24,15 +32,13 @@ from src.features.wireframe.services.functional_refinement import (
     refine_functionally_until_improved,
     select_required_findings,
 )
-from src.features.wireframe.services.integrity_refinement import (
-    validate_and_refine_skeleton_integrity,
+from src.features.wireframe.services.integrity_repair import (
+    validate_and_repair_skeleton,
 )
 from src.features.wireframe.services.judgement import judge_skeleton
 from src.features.wireframe.services.retrieval import retrieve
 from src.features.wireframe.services.setup import (
     load_knowledge_base,
-    prepare_requirements,
-    prepare_user_stories,
     serialize_requirements,
     serialize_user_stories,
 )
@@ -41,6 +47,56 @@ from src.services.interfaces import ILLM, IWireframeRepository
 
 FEATURE_ROOT = Path(__file__).resolve().parents[1]
 UIKB_DIR = FEATURE_ROOT / "data" / "uikb"
+
+
+def prepare_requirements(
+    requirements: Sequence[RequirementIn],
+) -> list[FormalRequirement]:
+    """Re-validate API-contract requirements into the stricter domain model.
+
+    "RequirementIn" (schemas.py) is the KIO3 shape as received; this
+    upgrades each one to "FormalRequirement" (StrictModel: rejects unknown
+    fields, strips whitespace), the type consumed by retrieval and prompt
+    building. Requirements are identified by their "ref" from here on.
+
+    Args:
+        requirements: Requirements exactly as received in the API request.
+
+    Returns:
+        The same requirements, validated and normalized.
+    """
+    return [
+        FormalRequirement.model_validate(requirement.model_dump())
+        for requirement in requirements
+    ]
+
+
+def prepare_user_stories(
+    user_stories: Sequence[UserStoryIn],
+) -> list[FormalUserStory]:
+    """Re-validate API-contract user stories into the stricter domain model.
+
+    "UserStoryIn" (schemas.py) is a loose request-body shape; this
+    upgrades each one to "FormalUserStory" (StrictModel: rejects unknown
+    fields, strips whitespace), the type consumed by retrieval and prompt
+    building.
+
+    Args:
+        user_stories: User stories exactly as received in the API request.
+
+    Returns:
+        The same user stories, validated and normalized.
+    """
+    # KIO3 numbers user stories. Normalising the identifier to text here means every
+    # later comparison sees one type: a model asked to cite either a number or a
+    # string may return "185" where 185 was expected, and the trace would no longer
+    # resolve.
+    return [
+        FormalUserStory.model_validate(
+            {**user_story.model_dump(), "id": str(user_story.id)}
+        )
+        for user_story in user_stories
+    ]
 
 
 class GenerateWireframesHandler:
@@ -133,7 +189,7 @@ class GenerateWireframesHandler:
         # -------------------------
         logger.info("Run {} - 1.b integrity validation and repair started", run_id)
         step_started = perf_counter()
-        skeleton, issues = await validate_and_refine_skeleton_integrity(
+        skeleton, issues = await validate_and_repair_skeleton(
             self.llm,
             skeleton,
             formal_requirements,

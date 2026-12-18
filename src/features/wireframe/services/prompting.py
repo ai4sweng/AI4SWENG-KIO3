@@ -38,15 +38,15 @@ def build_skeleton_prompt(
     )
 
 
-def build_structural_refinement_prompt(
+def build_repair_prompt(
     skeleton: WireframeSkeletonSpec,
     issues: Sequence[WireframeValidationIssue],
     requirements: Sequence[FormalRequirement],
     user_stories: Sequence[FormalUserStory],
 ) -> str:
-    """Build the prompt used to repair deterministic validation issues."""
+    """Build the prompt that asks the LLM to repair a skeleton's integrity issues."""
     return prompts.render(
-        prompts.TEMPLATES["skeleton_refinement"],
+        prompts.TEMPLATES["skeleton_repair"],
         skeleton=json.dumps(skeleton.model_dump(mode="json"), indent=2),
         issues=json.dumps([asdict(issue) for issue in issues], indent=2),
         requirements=json.dumps(_requirements_for_prompt(requirements), indent=2),
@@ -114,7 +114,7 @@ def build_functional_refinement_prompt(
     requirements: Sequence[FormalRequirement],
     user_stories: Sequence[FormalUserStory],
 ) -> str:
-    """Build the prompt used to repair selected semantic findings."""
+    """Build the prompt that asks the LLM to fix the judge's necessary findings."""
     return prompts.render(
         prompts.TEMPLATES["skeleton_functional_refinement"],
         skeleton=json.dumps(skeleton.model_dump(mode="json"), indent=2),

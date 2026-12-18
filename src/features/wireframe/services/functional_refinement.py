@@ -1,4 +1,9 @@
-"""Bounded semantic repair of wireframe skeletons from judgement findings."""
+"""Functional refinement: the LLM fixes the judge's necessary findings.
+
+Each attempt asks the LLM to fix the findings the judge marked as necessary, then
+validates and repairs the candidate and judges it again. A candidate is kept only
+when the judge finds it better, and the attempts are bounded.
+"""
 
 from collections.abc import Sequence
 
@@ -17,8 +22,8 @@ from src.features.wireframe.domain_models.validation import WireframeValidationI
 from src.features.wireframe.services.judgement import judge_skeleton
 from src.features.wireframe.services.navigation import drop_redundant_flows
 from src.features.wireframe.services.prompting import build_functional_refinement_prompt
-from src.features.wireframe.services.integrity_refinement import (
-    validate_and_refine_skeleton_integrity,
+from src.features.wireframe.services.integrity_repair import (
+    validate_and_repair_skeleton,
 )
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
@@ -101,7 +106,7 @@ async def refine_functionally_until_improved(
     current_judgement = judgement
     current_score = judgement_score(current_judgement)
 
-    # Try independent repairs so a failed or non-improving sample does not end the budget.
+    # Each attempt starts afresh, so a failed or worse one does not end the budget.
     for attempt in range(1, max_attempts + 1):
         if any(issue.severity == "error" for issue in current_issues):
             break
@@ -110,7 +115,7 @@ async def refine_functionally_until_improved(
         if not findings:
             break
 
-        # Repair only the findings that remain necessary on the current best candidate.
+        # Fix only the findings that remain necessary on the best skeleton so far.
         prompt = build_functional_refinement_prompt(
             current_skeleton,
             findings,
@@ -119,7 +124,7 @@ async def refine_functionally_until_improved(
         )
         try:
             candidate = await refine_from_judgement(llm, prompt)
-            candidate, candidate_issues = await validate_and_refine_skeleton_integrity(
+            candidate, candidate_issues = await validate_and_repair_skeleton(
                 llm,
                 candidate,
                 requirements,
