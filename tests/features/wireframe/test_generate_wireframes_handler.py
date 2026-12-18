@@ -82,16 +82,17 @@ async def test_each_run_writes_its_development_output(
         "input.json",
         "skeleton.json",
         "result.json",
-        "flow.png",
-        "site_map.png",
-        "journeys",
+        "diagrams",
     }
     skeleton = json.loads((run_dir / "skeleton.json").read_text(encoding="utf-8"))
     assert skeleton["app_name"] == "Shop"
-    # One task flow per journey.
-    assert {path.name for path in (run_dir / "journeys").iterdir()} == {
-        f"{journey['id']}.png"
-        for journey in skeleton["information_architecture"]["journeys"]
+    # The same images as the diagrams ZIP: the site map and one per journey.
+    assert {path.name for path in (run_dir / "diagrams").iterdir()} == {
+        "site-map.png",
+        *(
+            f"journey-{journey['id'].lower()}.png"
+            for journey in skeleton["information_architecture"]["journeys"]
+        ),
     }
 
 

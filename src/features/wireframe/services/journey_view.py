@@ -120,8 +120,6 @@ def build_journey_diagram(
                     width=card_width,
                     height=options.node_height,
                 ),
-                rank=index,
-                order=0,
                 title=fit_text(names[index], card_text, options.title_font_size),
                 subtitle=fit_text(routes[index], card_text, options.detail_font_size),
                 accent_color=accent_color(screen.purpose if screen else None),

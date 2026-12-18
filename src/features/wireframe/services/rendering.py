@@ -13,7 +13,6 @@ from PIL import Image, ImageDraw
 from src.features.wireframe.domain_models.flow_diagram import (
     DiagramEdge,
     DiagramEdgeKind,
-    DiagramGroup,
     DiagramNode,
     NodeStyle,
     FlowDiagram,
@@ -39,8 +38,6 @@ PRIMARY_EDGE = "#475569"
 SECONDARY_EDGE = "#a8b3c2"
 BROKEN_EDGE = "#dc2626"
 OPTIONAL_BORDER = "#94a3b8"
-GROUP_FILL = "#eef2f7"
-GROUP_BORDER = "#d5dde8"
 HEADING_FILL = "#334155"
 LOCK_COLOR = "#64748b"
 
@@ -50,11 +47,12 @@ ARROW_SIZE = 9
 DASH_LENGTH = 7
 DASH_GAP = 5
 
-# Colour, width and whether it is dashed, for every connector that is not a flow.
-# Every way a journey moves on looks alike, since its label says what it is; only
-# the way past optional steps is dashed, like their cards, and a missing link is
-# red. Tree branches are thin and carry no arrow.
+# Colour, width and whether it is dashed, for every kind of connector. Every way a
+# journey moves on looks alike, since its label says what it is; only the way past
+# optional steps is dashed, like their cards, and a missing link is red. Tree
+# branches are thin and carry no arrow.
 _EDGE_STYLES: dict[DiagramEdgeKind, tuple[str, int, bool]] = {
+    DiagramEdgeKind.flow: (PRIMARY_EDGE, 2, False),
     DiagramEdgeKind.navigation: (PRIMARY_EDGE, 2, False),
     DiagramEdgeKind.sign_in: (PRIMARY_EDGE, 2, False),
     DiagramEdgeKind.bypass: (SECONDARY_EDGE, 2, True),
@@ -70,10 +68,7 @@ def render_png(diagram: FlowDiagram, options: RenderOptions | None = None) -> by
     draw = ImageDraw.Draw(image)
 
     _draw_title(draw, diagram, options)
-    # Panels go beneath everything; connectors before the cards, so that the cards
-    # always sit on top of them.
-    for group in diagram.groups:
-        _draw_group(draw, group, options)
+    # Connectors go before the cards, so that the cards always sit on top of them.
     for edge in diagram.edges:
         _draw_edge(draw, edge, options)
     for node in diagram.nodes:
@@ -171,40 +166,6 @@ def _draw_lock(draw: ImageDraw.ImageDraw, x: int, y: int, color: str) -> None:
     draw.line((x + 4, y - 4, x + 4, y), fill=color, width=2)
 
 
-def _draw_group(
-    draw: ImageDraw.ImageDraw, group: DiagramGroup, options: RenderOptions
-) -> None:
-    """Paint a panel with its heading and second line at the top."""
-    box = group.bounds
-    draw.rounded_rectangle(
-        (box.x, box.y, box.right, box.bottom),
-        radius=CARD_RADIUS,
-        fill=GROUP_FILL,
-        outline=GROUP_BORDER,
-        width=1,
-    )
-    draw.text(
-        (box.x + CARD_PADDING, box.y + CARD_PADDING + options.title_font_size // 2),
-        group.title,
-        font=diagram_font(options.title_font_size),
-        fill=TITLE_TEXT,
-        anchor="lm",
-    )
-    draw.text(
-        (
-            box.x + CARD_PADDING,
-            box.y
-            + 2 * CARD_PADDING
-            + options.title_font_size
-            + options.detail_font_size // 2,
-        ),
-        group.subtitle,
-        font=diagram_font(options.detail_font_size),
-        fill=DETAIL_TEXT,
-        anchor="lm",
-    )
-
-
 def _draw_node(
     draw: ImageDraw.ImageDraw, node: DiagramNode, options: RenderOptions
 ) -> None:
@@ -264,11 +225,7 @@ def _draw_edge(
     draw: ImageDraw.ImageDraw, edge: DiagramEdge, options: RenderOptions
 ) -> None:
     """Paint one connector, its arrow head, and its label."""
-    if edge.kind is DiagramEdgeKind.flow:
-        color = PRIMARY_EDGE if edge.main_path else SECONDARY_EDGE
-        width, dashed = (2 if edge.main_path else 1), False
-    else:
-        color, width, dashed = _EDGE_STYLES[edge.kind]
+    color, width, dashed = _EDGE_STYLES[edge.kind]
 
     points = [(point.x, point.y) for point in edge.waypoints]
     if dashed:

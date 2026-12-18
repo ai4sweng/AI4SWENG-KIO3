@@ -228,7 +228,7 @@ async def test_each_refinement_writes_its_development_output(
     ).handle(parent.run_id, FEEDBACK)
 
     run_dir = development_output_dir / refined.run_id
-    assert (run_dir / "flow.png").exists()
+    assert (run_dir / "diagrams" / "site-map.png").exists()
     assert FEEDBACK in (run_dir / "result.json").read_text(encoding="utf-8")
 
 

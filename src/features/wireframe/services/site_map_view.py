@@ -64,7 +64,7 @@ def build_site_map(
     nodes: list[DiagramNode] = []
     edges: list[DiagramEdge] = []
     left = 0
-    for column, home in enumerate(children.get(None, [])):
+    for home in children.get(None, []):
         rows = list(_depth_first(home, children))
         width = max(
             _text_width(screens.get(page), page, options) + depth * _INDENT
@@ -89,8 +89,6 @@ def build_site_map(
                 DiagramNode(
                     screen_id=page,
                     bounds=bounds,
-                    rank=column,
-                    order=row,
                     title=screen.name if screen else _OTHER_PAGES,
                     subtitle=TEMPLATE if screen and _is_template(screen) else "",
                     accent_color=_NO_ACCENT,

@@ -50,14 +50,6 @@ class NodeStyle(str, Enum):
     item = "item"
 
 
-class LayoutStrategy(str, Enum):
-    """
-    Arrangement the layout stage applies to the screen graph.
-    """
-
-    columnar = "columnar"
-
-
 # -------------------------
 # Geometry primitives
 # -------------------------
@@ -106,24 +98,6 @@ class Rect(StrictModel):
             height=self.height + 2 * amount,
         )
 
-    def intersects(self, other: "Rect") -> bool:
-        """Whether two rectangles overlap; shared edges do not count as overlap."""
-        return not (
-            self.right <= other.x
-            or other.right <= self.x
-            or self.bottom <= other.y
-            or other.bottom <= self.y
-        )
-
-    def contains(self, other: "Rect") -> bool:
-        """Whether 'other' lies fully inside this rectangle."""
-        return (
-            other.x >= self.x
-            and other.y >= self.y
-            and other.right <= self.right
-            and other.bottom <= self.bottom
-        )
-
 
 def bounding_rect(rects: list[Rect]) -> Rect:
     """Return the smallest rectangle enclosing every input rectangle."""
@@ -148,10 +122,6 @@ class RenderOptions(StrictModel):
     Presentation settings supplied by the caller, never by the LLM.
     """
 
-    layout: LayoutStrategy = Field(
-        default=LayoutStrategy.columnar,
-        description="Arrangement applied to the screen graph.",
-    )
     node_width: Annotated[int, Field(ge=80)] = 220
     node_height: Annotated[int, Field(ge=48)] = 100
     column_gap: Annotated[int, Field(ge=0)] = 120
@@ -175,10 +145,6 @@ class DiagramNode(StrictModel):
         description="Screen this node was laid out from, or the section of a heading."
     )
     bounds: Rect = Field(description="Placed position and size of the screen card.")
-    rank: Annotated[
-        int, Field(ge=0, description="Column index assigned by the layout.")
-    ]
-    order: Annotated[int, Field(ge=0, description="Position within the column.")]
     title: str = Field(description="Screen name, already truncated to fit the card.")
     subtitle: str = Field(default="", description="Route, already truncated to fit.")
     accent_color: Annotated[
@@ -229,24 +195,6 @@ class DiagramEdge(StrictModel):
         default=None,
         description="Placed label box, or null when the edge carries no label.",
     )
-    main_path: bool = Field(
-        default=True,
-        description=(
-            "Whether a flow connector belongs to a main path and is drawn dark "
-            "rather than faint."
-        ),
-    )
-
-
-class DiagramGroup(StrictModel):
-    """A panel drawn behind the cards that belong together, such as a section."""
-
-    group_id: str = Field(
-        description="Element the panel stands for, such as a section."
-    )
-    bounds: Rect = Field(description="Placed position and size of the panel.")
-    title: str = Field(description="Panel heading, already truncated to fit.")
-    subtitle: str = Field(default="", description="Second line, already truncated.")
 
 
 class FlowDiagram(StrictModel):
@@ -265,6 +213,5 @@ class FlowDiagram(StrictModel):
     legend_bounds: Rect | None = Field(
         default=None, description="Placed box of the legend, or null without one."
     )
-    groups: list[DiagramGroup] = Field(default_factory=list)
     nodes: list[DiagramNode] = Field(default_factory=list)
     edges: list[DiagramEdge] = Field(default_factory=list)

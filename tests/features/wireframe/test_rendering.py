@@ -6,8 +6,8 @@ from src.features.wireframe.domain_models.wireframe import (
     NavigationFlowBase,
     UIScreenBase,
 )
-from src.features.wireframe.services.layout import build_flow_diagram
 from src.features.wireframe.services.rendering import render_png
+from src.features.wireframe.services.site_map_view import build_site_map
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -46,7 +46,7 @@ def _diagram():
             )
         ],
     )
-    return build_flow_diagram(skeleton)
+    return build_site_map(skeleton)
 
 
 def test_render_png_returns_an_image_matching_the_canvas():
@@ -66,7 +66,7 @@ def test_render_png_is_reproducible():
 
 
 def test_render_png_handles_an_empty_diagram():
-    diagram = build_flow_diagram(WireframeSkeletonSpec(app_name="Empty app"))
+    diagram = build_site_map(WireframeSkeletonSpec(app_name="Empty app"))
 
     data = render_png(diagram)
 
