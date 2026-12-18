@@ -58,6 +58,15 @@ def list_diagrams(skeleton: WireframeSkeletonSpec) -> list[DiagramEntry]:
     return entries
 
 
+def find_diagram(
+    skeleton: WireframeSkeletonSpec, diagram_id: str
+) -> DiagramEntry | None:
+    """Return the diagram of a skeleton with this id, or None when it has none."""
+    return next(
+        (entry for entry in list_diagrams(skeleton) if entry.id == diagram_id), None
+    )
+
+
 def _journey_entry(
     skeleton: WireframeSkeletonSpec, journey: UserJourney
 ) -> DiagramEntry:

@@ -87,10 +87,13 @@ def test_the_refined_run_can_be_read_with_its_history(
         "run_id"
     ]
 
-    refined = client.get(f"/wireframes/{run_id}").json()["data"]
+    refined = client.get(f"/wireframes/{run_id}", params={"detail": "full"}).json()[
+        "data"
+    ]
     parent = client.get(f"/wireframes/{parent_run_id}").json()["data"]
 
     assert refined["skeleton"]["app_name"] == "Storefront"
+    assert refined["summary"]["app_name"] == "Storefront"
     assert refined["parent_run_id"] == parent_run_id
     assert refined["feedback"] == "Call it Storefront."
     assert refined["judgement"] is None

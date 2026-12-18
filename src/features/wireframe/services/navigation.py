@@ -1,16 +1,24 @@
 """Navigation that follows from a skeleton without the LLM: links, access, sign-in
 detours, and the flows that persistent navigation makes redundant."""
 
-from collections.abc import Sequence
-from enum import Enum
+from collections.abc import Iterable, Sequence
 
 from loguru import logger
 
+from src.features.wireframe.domain_models.derived_navigation import (
+    ActorReach,
+    DerivedNavigation,
+    JourneyLinks,
+    JourneyStepLink,
+    ScreenNavigation,
+    StepLink,
+)
 from src.features.wireframe.domain_models.wireframe import (
     Actor,
     FlowTrigger,
     NavigationFlowBase,
     UIScreenBase,
+    UserJourney,
 )
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
@@ -46,17 +54,6 @@ def _repeats_persistent_link(
         and flow.trigger == FlowTrigger.navigation
         and flow.to_screen in {*origin.global_navigation, *origin.section_navigation}
     )
-
-
-class StepLink(str, Enum):
-    """How a journey gets from one step to the next."""
-
-    same_screen = "same_screen"
-    flow = "flow"
-    global_navigation = "global_navigation"
-    section_navigation = "section_navigation"
-    sign_in_detour = "sign_in_detour"
-    signed_in = "signed_in"
 
 
 class NavigationModel:
@@ -241,3 +238,53 @@ class NavigationModel:
             for actor_id in self.actors
             for screen_id in self.reachable_by(actor_id)
         }
+
+
+def derive_navigation(skeleton: WireframeSkeletonSpec) -> DerivedNavigation:
+    """Work out where each screen leads, what each actor reaches and how each
+    journey moves from step to step. Screens are listed in skeleton order."""
+    navigation = NavigationModel(skeleton)
+    order = {screen.id: index for index, screen in enumerate(skeleton.screens)}
+
+    def in_order(screen_ids: Iterable[str]) -> list[str]:
+        return sorted(
+            screen_ids,
+            key=lambda screen_id: (order.get(screen_id, len(order)), screen_id),
+        )
+
+    architecture = skeleton.information_architecture
+    return DerivedNavigation(
+        reachable_without_sign_in=in_order(navigation.reachable_without_session()),
+        screens=[
+            ScreenNavigation(
+                id=screen.id,
+                links=in_order(navigation.links(screen.id)),
+                sign_in_via=in_order(navigation.sign_in_screens_for(screen.id)),
+            )
+            for screen in skeleton.screens
+        ],
+        actors=[
+            ActorReach(
+                id=actor.id, reachable=in_order(navigation.reachable_by(actor.id))
+            )
+            for actor in architecture.actors
+        ],
+        journeys=[
+            JourneyLinks(id=journey.id, steps=_step_links(navigation, journey))
+            for journey in architecture.journeys
+        ],
+    )
+
+
+def _step_links(
+    navigation: NavigationModel, journey: UserJourney
+) -> list[JourneyStepLink]:
+    """Each step of a journey with how the actor gets there; none on the first."""
+    steps = [step.screen_id for step in journey.steps]
+    return [
+        JourneyStepLink(
+            screen_id=screen_id,
+            link=navigation.step_link(steps, index) if index else None,
+        )
+        for index, screen_id in enumerate(steps)
+    ]

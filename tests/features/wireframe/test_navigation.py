@@ -1,8 +1,9 @@
 """Tests for the navigation that follows from a skeleton without the LLM."""
 
+from src.features.wireframe.domain_models.derived_navigation import StepLink
 from src.features.wireframe.services.navigation import (
     NavigationModel,
-    StepLink,
+    derive_navigation,
     drop_redundant_flows,
 )
 from src.features.wireframe.services.prompting import render_derived_navigation
@@ -193,3 +194,36 @@ def test_other_flows_are_kept():
     assert flows["FLOW-003"].from_screen == Shop.CART
     assert flows["FLOW-003"].to_screen not in cart.global_navigation
     assert drop_redundant_flows(skeleton) == skeleton
+
+
+def test_the_derived_navigation_states_what_moving_through_the_shop_finds():
+    navigation = derive_navigation(make_shop_skeleton())
+
+    # Screens come in skeleton order.
+    assert navigation.reachable_without_sign_in == [
+        Shop.CATALOG,
+        Shop.PRODUCT,
+        Shop.CART,
+        Shop.SIGN_IN,
+        Shop.REGISTER,
+    ]
+    screens = {screen.id: screen for screen in navigation.screens}
+    assert screens[Shop.CART].links == [Shop.CATALOG, Shop.CHECKOUT, Shop.ACCOUNT]
+    assert screens[Shop.CART].sign_in_via == []
+    assert screens[Shop.CHECKOUT].sign_in_via == [Shop.SIGN_IN]
+    reachable = {actor.id: actor.reachable for actor in navigation.actors}
+    assert Shop.CHECKOUT not in reachable[Shop.VISITOR]
+    assert Shop.CHECKOUT in reachable[Shop.CUSTOMER]
+
+
+def test_each_journey_step_says_how_the_actor_gets_there():
+    navigation = derive_navigation(make_shop_skeleton())
+
+    purchase = navigation.journeys[0]
+    assert [(step.screen_id, step.link) for step in purchase.steps] == [
+        (Shop.CATALOG, None),
+        (Shop.PRODUCT, StepLink.flow),
+        (Shop.CART, StepLink.flow),
+        (Shop.SIGN_IN, StepLink.sign_in_detour),
+        (Shop.CHECKOUT, StepLink.signed_in),
+    ]

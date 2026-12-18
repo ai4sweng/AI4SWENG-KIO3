@@ -1,16 +1,19 @@
 """API request and response schemas for wireframe generation."""
 
+from enum import Enum
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.core.schemas import LLMParameters
+from src.features.wireframe.domain_models.derived_navigation import DerivedNavigation
 from src.features.wireframe.domain_models.feedback import FeedbackRequest
 from src.features.wireframe.domain_models.flow_diagram import DiagramView
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
 from src.features.wireframe.domain_models.run_summary import RunSummary
 from src.features.wireframe.models import Wireframe
 from src.features.wireframe.services.diagram_catalog import list_diagrams
+from src.features.wireframe.services.navigation import derive_navigation
 from src.features.wireframe.services.run_summary import summarize_run
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
@@ -117,6 +120,20 @@ class GenerateWireframesOut(BaseModel):
 
 
 # -------------------------
+# GET /wireframes/{run_id} - request
+# -------------------------
+
+
+class WireframeDetail(str, Enum):
+    """How much of a run GET /wireframes/{run_id} returns."""
+
+    # What a client uses almost always.
+    summary = "summary"
+    # That and what serves to debug or audit the run.
+    full = "full"
+
+
+# -------------------------
 # GET /wireframes/{run_id} - response
 # -------------------------
 
@@ -130,28 +147,42 @@ class ValidationIssueOut(BaseModel):
 
 
 class WireframeOut(BaseModel):
+    """A run as the generation returned it, with its skeleton."""
+
     run_id: str
-    errors_total: int
-    skeleton: WireframeSkeletonSpec
-    validation_issues: list[ValidationIssueOut]
-    # None when structural errors remained, or when the run is a refinement.
-    judgement: WireframeJudgement | None
-    # Refinement history. Empty on a run generated from scratch.
+    # Refinement history. None and empty on a run generated from scratch.
     parent_run_id: str | None
-    feedback: str | None
+    errors_total: int
     feedback_requests: list[FeedbackRequest]
+    summary: RunSummary
+    diagrams: list[DiagramOut]
+    # Reserved for questions and suggestions to the user: none is produced yet.
+    suggestions: list[SuggestionOut] = Field(default_factory=list)
+    skeleton: WireframeSkeletonSpec
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
+        return cls(**_run_fields(wireframe))
+
+
+class WireframeDetailOut(WireframeOut):
+    """A run with what serves to debug or audit it as well."""
+
+    feedback: str | None
+    validation_issues: list[ValidationIssueOut]
+    # None when structural errors remained, or when the run is a refinement.
+    judgement: WireframeJudgement | None
+    navigation: DerivedNavigation
+
+    @classmethod
+    def from_wireframe(cls, wireframe: Wireframe):
+        fields = _run_fields(wireframe)
         return cls(
-            run_id=wireframe.run_id,
-            errors_total=_count_errors(wireframe),
-            skeleton=wireframe.skeleton,
+            **fields,
+            feedback=wireframe.feedback,
             validation_issues=wireframe.validation_issues,
             judgement=wireframe.judgement,
-            parent_run_id=wireframe.parent_run_id,
-            feedback=wireframe.feedback,
-            feedback_requests=wireframe.feedback_requests or [],
+            navigation=derive_navigation(fields["skeleton"]),
         )
 
 
@@ -200,6 +231,18 @@ class RefineWireframesOut(BaseModel):
 
 def _count_errors(wireframe: Wireframe) -> int:
     return sum(issue["severity"] == "error" for issue in wireframe.validation_issues)
+
+
+def _run_fields(wireframe: Wireframe) -> dict[str, Any]:
+    """The fields of a run that GET /wireframes/{run_id} always returns."""
+    return {
+        "run_id": wireframe.run_id,
+        "parent_run_id": wireframe.parent_run_id,
+        "errors_total": _count_errors(wireframe),
+        "feedback_requests": wireframe.feedback_requests or [],
+        "skeleton": WireframeSkeletonSpec.model_validate(wireframe.skeleton),
+        **_overview(wireframe),
+    }
 
 
 def _overview(wireframe: Wireframe) -> dict[str, Any]:

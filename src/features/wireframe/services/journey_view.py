@@ -26,7 +26,8 @@ from src.features.wireframe.services.layout import (
     fit_text,
     measure_text,
 )
-from src.features.wireframe.services.navigation import NavigationModel, StepLink
+from src.features.wireframe.domain_models.derived_navigation import StepLink
+from src.features.wireframe.services.navigation import NavigationModel
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 JOURNEY_OPTIONS = RenderOptions(column_gap=120)
