@@ -2,8 +2,8 @@
 
 from src.core.exceptions.base import NotFoundException
 from src.features.wireframe.handlers.get_wireframe import GetWireframeHandler
-from src.features.wireframe.services.diagram_catalog import find_diagram
-from src.features.wireframe.services.diagram_package import (
+from src.features.wireframe.services.diagram_catalog import (
+    find_diagram,
     pack_diagrams,
     render_diagram,
 )

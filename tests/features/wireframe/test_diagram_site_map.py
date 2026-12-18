@@ -2,8 +2,8 @@
 
 from src.features.wireframe.domain_models.flow_diagram import FlowDiagram, NodeStyle
 from src.features.wireframe.domain_models.wireframe import Actor, Section
-from src.features.wireframe.services.rendering import render_png
-from src.features.wireframe.services.site_map_view import TEMPLATE, build_site_map
+from src.features.wireframe.services.diagram_rendering import render_png
+from src.features.wireframe.services.diagram_site_map import TEMPLATE, build_site_map
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 from tests.features.wireframe.factories import (
     Clinic,

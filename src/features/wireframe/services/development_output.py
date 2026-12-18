@@ -13,9 +13,9 @@ from pathlib import Path
 from loguru import logger
 
 from src.features.wireframe.models import Wireframe
-from src.features.wireframe.services.diagram_catalog import list_diagrams
-from src.features.wireframe.services.diagram_package import (
+from src.features.wireframe.services.diagram_catalog import (
     image_file_name,
+    list_diagrams,
     render_diagram,
 )
 from src.features.wireframe.structured_output import WireframeSkeletonSpec

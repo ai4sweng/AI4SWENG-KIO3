@@ -30,7 +30,7 @@ from src.features.wireframe.domain_models.flow_diagram import (
     RenderOptions,
 )
 from src.features.wireframe.domain_models.wireframe import UIScreenBase
-from src.features.wireframe.services.layout import (
+from src.features.wireframe.services.diagram_rendering import (
     CARD_PADDING,
     LOCK_SPACE,
     anchor_to_origin,

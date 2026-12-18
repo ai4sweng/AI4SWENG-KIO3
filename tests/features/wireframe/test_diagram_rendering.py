@@ -6,8 +6,8 @@ from src.features.wireframe.domain_models.wireframe import (
     NavigationFlowBase,
     UIScreenBase,
 )
-from src.features.wireframe.services.rendering import render_png
-from src.features.wireframe.services.site_map_view import build_site_map
+from src.features.wireframe.services.diagram_rendering import render_png
+from src.features.wireframe.services.diagram_site_map import build_site_map
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

@@ -1,8 +1,8 @@
 """Tests for the task flow diagram of a user journey."""
 
 from src.features.wireframe.domain_models.wireframe import UserJourney
-from src.features.wireframe.services.journey_view import build_journey_diagram
-from src.features.wireframe.services.rendering import render_png
+from src.features.wireframe.services.diagram_journey import build_journey_diagram
+from src.features.wireframe.services.diagram_rendering import render_png
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 from tests.features.wireframe.factories import Shop, journey_steps, make_shop_skeleton
 

@@ -18,10 +18,10 @@ from src.features.wireframe.domain_models.flow_diagram import (
     Rect,
     RenderOptions,
 )
+from src.features.wireframe.domain_models.ui_types import ScreenPurpose
 from src.features.wireframe.domain_models.wireframe import UserJourney
-from src.features.wireframe.services.layout import (
+from src.features.wireframe.services.diagram_rendering import (
     CARD_PADDING,
-    accent_color,
     anchor_to_origin,
     fit_text,
     measure_text,
@@ -31,6 +31,24 @@ from src.features.wireframe.services.navigation import NavigationModel
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
 JOURNEY_OPTIONS = RenderOptions(column_gap=120)
+
+# One stable colour per functional role, so screens of the same kind always match.
+_ACCENT_COLORS: dict[ScreenPurpose, str] = {
+    ScreenPurpose.home: "#6366f1",
+    ScreenPurpose.hub: "#8b5cf6",
+    ScreenPurpose.auth: "#ef4444",
+    ScreenPurpose.settings: "#64748b",
+    ScreenPurpose.profile: "#ec4899",
+    ScreenPurpose.workspace: "#0ea5e9",
+    ScreenPurpose.process: "#f59e0b",
+    ScreenPurpose.dashboard: "#14b8a6",
+    ScreenPurpose.search: "#06b6d4",
+    ScreenPurpose.detail: "#3b82f6",
+    ScreenPurpose.form: "#22c55e",
+    ScreenPurpose.messaging: "#a855f7",
+    ScreenPurpose.other: "#94a3b8",
+}
+_FALLBACK_ACCENT = "#94a3b8"
 
 # Widest a card and a gap between cards may grow to fit their text.
 _MAX_CARD_WIDTH = 360
@@ -122,7 +140,7 @@ def build_journey_diagram(
                 ),
                 title=fit_text(names[index], card_text, options.title_font_size),
                 subtitle=fit_text(routes[index], card_text, options.detail_font_size),
-                accent_color=accent_color(screen.purpose if screen else None),
+                accent_color=_accent_color(screen.purpose if screen else None),
                 optional=step.optional,
             )
         )
@@ -272,3 +290,8 @@ def journey_title(skeleton: WireframeSkeletonSpec, journey: UserJourney) -> str:
         noun = "story" if len(journey.user_story_ids) == 1 else "stories"
         parts.append(f"{noun} " + ", ".join(journey.user_story_ids))
     return " · ".join(parts)
+
+
+def _accent_color(purpose: ScreenPurpose | None) -> str:
+    """Return the heading colour of a screen card, by the screen's functional role."""
+    return _ACCENT_COLORS.get(purpose, _FALLBACK_ACCENT)
