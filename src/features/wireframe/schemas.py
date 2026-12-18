@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.core.schemas import LLMParameters
 from src.features.wireframe.domain_models.derived_navigation import DerivedNavigation
 from src.features.wireframe.domain_models.feedback import FeedbackRequest
-from src.features.wireframe.domain_models.flow_diagram import DiagramView
+from src.features.wireframe.domain_models.diagram import DiagramView
 from src.features.wireframe.domain_models.judgement import WireframeJudgement
 from src.features.wireframe.domain_models.run_summary import RunSummary
 from src.features.wireframe.models import Wireframe

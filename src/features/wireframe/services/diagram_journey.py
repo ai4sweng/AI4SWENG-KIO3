@@ -9,28 +9,29 @@ to their longest text, up to a limit, so that names, routes and labels are
 rarely shortened.
 """
 
-from src.features.wireframe.domain_models.flow_diagram import (
-    DiagramEdge,
-    DiagramEdgeKind,
-    DiagramNode,
-    FlowDiagram,
-    Point,
-    Rect,
-    RenderOptions,
+from src.features.wireframe.domain_models.derived_navigation import StepLink
+from src.features.wireframe.domain_models.diagram import (
+    DiagramOptions,
+    DiagramPoint,
+    DiagramRect,
+    DiagramText,
+    JourneyCard,
+    JourneyDiagram,
+    JourneyLink,
+    JourneyLinkKind,
 )
 from src.features.wireframe.domain_models.ui_types import ScreenPurpose
 from src.features.wireframe.domain_models.wireframe import UserJourney
 from src.features.wireframe.services.diagram_rendering import (
     CARD_PADDING,
-    anchor_to_origin,
     fit_text,
     measure_text,
+    place_title_and_canvas,
 )
-from src.features.wireframe.domain_models.derived_navigation import StepLink
 from src.features.wireframe.services.navigation import NavigationModel
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
-JOURNEY_OPTIONS = RenderOptions(column_gap=120)
+JOURNEY_OPTIONS = DiagramOptions(column_gap=120)
 
 # One stable colour per functional role, so screens of the same kind always match.
 _ACCENT_COLORS: dict[ScreenPurpose, str] = {
@@ -68,19 +69,19 @@ _LINK_LABELS = {
     StepLink.signed_in: "Signed in",
 }
 _LINK_KINDS = {
-    StepLink.flow: DiagramEdgeKind.flow,
-    StepLink.global_navigation: DiagramEdgeKind.navigation,
-    StepLink.section_navigation: DiagramEdgeKind.navigation,
-    StepLink.sign_in_detour: DiagramEdgeKind.sign_in,
-    StepLink.signed_in: DiagramEdgeKind.sign_in,
+    StepLink.flow: JourneyLinkKind.flow,
+    StepLink.global_navigation: JourneyLinkKind.navigation,
+    StepLink.section_navigation: JourneyLinkKind.navigation,
+    StepLink.sign_in_detour: JourneyLinkKind.sign_in,
+    StepLink.signed_in: JourneyLinkKind.sign_in,
 }
 
 
 def build_journey_diagram(
     skeleton: WireframeSkeletonSpec,
     journey: UserJourney,
-    options: RenderOptions | None = None,
-) -> FlowDiagram:
+    options: DiagramOptions | None = None,
+) -> JourneyDiagram:
     """Place the steps of one journey in a row, with how each leads to the next."""
     options = options or JOURNEY_OPTIONS
     navigation = NavigationModel(skeleton)
@@ -89,7 +90,7 @@ def build_journey_diagram(
 
     # How each step leads to the next, and how the journey goes on past each run
     # of optional steps, before any geometry, since the labels size the gaps.
-    links = [
+    moves = [
         (index, navigation.step_link(steps, index)) for index in range(1, len(steps))
     ]
     arcs = [
@@ -98,7 +99,7 @@ def build_journey_diagram(
     ]
     labels = {
         index: _label(skeleton, steps[index - 1], steps[index], link)
-        for index, link in links
+        for index, link in moves
         if link is not StepLink.same_screen
     }
 
@@ -126,62 +127,65 @@ def build_journey_diagram(
     )
     card_text = card_width - 2 * CARD_PADDING
 
-    nodes = []
+    cards = []
     for index, step in enumerate(journey.steps):
         screen = screens.get(step.screen_id)
-        nodes.append(
-            DiagramNode(
+        cards.append(
+            JourneyCard(
                 screen_id=step.screen_id,
-                bounds=Rect(
+                name=fit_text(names[index], card_text, options.title_font_size),
+                route=fit_text(routes[index], card_text, options.detail_font_size),
+                color=_accent_color(screen.purpose if screen else None),
+                optional=step.optional,
+                bounds=DiagramRect(
                     x=index * (card_width + gap),
                     y=0,
                     width=card_width,
                     height=options.node_height,
                 ),
-                title=fit_text(names[index], card_text, options.title_font_size),
-                subtitle=fit_text(routes[index], card_text, options.detail_font_size),
-                accent_color=_accent_color(screen.purpose if screen else None),
-                optional=step.optional,
             )
         )
 
-    edges = []
-    for index, link in links:
-        if link is StepLink.same_screen:
+    links = []
+    for index, move in moves:
+        if move is StepLink.same_screen:
             continue
-        origin, target = nodes[index - 1].bounds, nodes[index].bounds
+        origin, target = cards[index - 1].bounds, cards[index].bounds
         middle = origin.center.y
         label, flow_id = labels[index]
-        edges.append(
-            _connector(
-                steps[index - 1],
-                steps[index],
-                _kind(link),
+        links.append(
+            _link(
+                index - 1,
+                index,
+                _kind(move),
                 label,
                 flow_id,
-                [Point(x=origin.right, y=middle), Point(x=target.x, y=middle)],
+                [
+                    DiagramPoint(x=origin.right, y=middle),
+                    DiagramPoint(x=target.x, y=middle),
+                ],
                 options,
             )
         )
 
     # A dashed arc over each run of optional steps, from the step before it to the
     # one after it, labelled with how the journey goes on without them.
-    for first, last, link in arcs:
-        origin, target = nodes[first - 1].bounds, nodes[last + 1].bounds
+    for first, last, move in arcs:
+        origin, target = cards[first - 1].bounds, cards[last + 1].bounds
         top = origin.y - _ARC_HEIGHT
-        label, flow_id = _label(skeleton, steps[first - 1], steps[last + 1], link)
-        edges.append(
-            _connector(
-                steps[first - 1],
-                steps[last + 1],
-                DiagramEdgeKind.bypass if link is not None else DiagramEdgeKind.broken,
+        label, flow_id = _label(skeleton, steps[first - 1], steps[last + 1], move)
+        links.append(
+            _link(
+                first - 1,
+                last + 1,
+                JourneyLinkKind.bypass if move is not None else JourneyLinkKind.broken,
                 label,
                 flow_id,
                 [
-                    Point(x=origin.center.x, y=origin.y),
-                    Point(x=origin.center.x, y=top),
-                    Point(x=target.center.x, y=top),
-                    Point(x=target.center.x, y=target.y),
+                    DiagramPoint(x=origin.center.x, y=origin.y),
+                    DiagramPoint(x=origin.center.x, y=top),
+                    DiagramPoint(x=target.center.x, y=top),
+                    DiagramPoint(x=target.center.x, y=target.y),
                 ],
                 options,
             )
@@ -190,14 +194,41 @@ def build_journey_diagram(
     legend = []
     if arcs:
         legend.append("Dashed: optional steps and the way past them")
-    if any(edge.kind is DiagramEdgeKind.broken for edge in edges):
+    if any(link.kind is JourneyLinkKind.broken for link in links):
         legend.append("Red: no link between the steps")
-    return anchor_to_origin(
+    frame, dx, dy = place_title_and_canvas(
         journey_title(skeleton, journey),
-        nodes,
-        edges,
-        options,
-        legend=" · ".join(legend),
+        " · ".join(legend),
+        boxes=[card.bounds for card in cards]
+        + [link.label.bounds for link in links if link.label is not None],
+        points=[point for link in links for point in link.points],
+        options=options,
+    )
+    return JourneyDiagram(
+        title=frame.title,
+        legend=frame.legend,
+        canvas=frame.canvas,
+        cards=[_moved_card(card, dx, dy) for card in cards],
+        links=[_moved_link(link, dx, dy) for link in links],
+    )
+
+
+def _moved_card(card: JourneyCard, dx: int, dy: int) -> JourneyCard:
+    """The card moved right by dx and down by dy."""
+    return card.model_copy(update={"bounds": card.bounds.translated(dx, dy)})
+
+
+def _moved_link(link: JourneyLink, dx: int, dy: int) -> JourneyLink:
+    """The link, the points it passes through and its label, moved right by dx and
+    down by dy."""
+    label = link.label
+    if label is not None:
+        label = label.model_copy(update={"bounds": label.bounds.translated(dx, dy)})
+    return link.model_copy(
+        update={
+            "points": [point.translated(dx, dy) for point in link.points],
+            "label": label,
+        }
     )
 
 
@@ -217,44 +248,46 @@ def _label(
     return _LINK_LABELS.get(link, ""), None
 
 
-def _kind(link: StepLink | None) -> DiagramEdgeKind:
-    return DiagramEdgeKind.broken if link is None else _LINK_KINDS[link]
+def _kind(link: StepLink | None) -> JourneyLinkKind:
+    return JourneyLinkKind.broken if link is None else _LINK_KINDS[link]
 
 
-def _connector(
-    source: str,
-    target: str,
-    kind: DiagramEdgeKind,
+def _link(
+    from_step: int,
+    to_step: int,
+    kind: JourneyLinkKind,
     label: str,
     flow_id: str | None,
-    waypoints: list[Point],
-    options: RenderOptions,
-) -> DiagramEdge:
-    """A labelled connector, its label on its horizontal run.
+    points: list[DiagramPoint],
+    options: DiagramOptions,
+) -> JourneyLink:
+    """A labelled link, its label on its horizontal run.
 
-    The label sits above a straight connector, so that it reads clear of the
-    arrow, and on the top of an arc.
+    The label sits above a straight link, so that it reads clear of the arrow, and
+    on the top of an arc.
     """
-    start, end = (waypoints[0], waypoints[1]) if len(waypoints) == 2 else waypoints[1:3]
+    start, end = (points[0], points[1]) if len(points) == 2 else points[1:3]
     label = fit_text(label, abs(end.x - start.x) - 8, options.label_font_size)
     width = measure_text(label, options.label_font_size)
     height = options.label_font_size + 4
-    above = height // 2 + 6 if len(waypoints) == 2 else 0
-    return DiagramEdge(
-        flow_id=flow_id,
+    above = height // 2 + 6 if len(points) == 2 else 0
+    return JourneyLink(
         kind=kind,
-        from_node=source,
-        to_node=target,
-        waypoints=waypoints,
-        label=label,
-        label_bounds=Rect(
-            x=(start.x + end.x) // 2 - width // 2,
-            y=start.y - above - height // 2,
-            width=width,
-            height=height,
+        from_step=from_step,
+        to_step=to_step,
+        points=points,
+        label=DiagramText(
+            text=label,
+            bounds=DiagramRect(
+                x=(start.x + end.x) // 2 - width // 2,
+                y=start.y - above - height // 2,
+                width=width,
+                height=height,
+            ),
         )
         if label
         else None,
+        flow_id=flow_id,
     )
 
 

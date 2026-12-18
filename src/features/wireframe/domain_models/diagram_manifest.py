@@ -1,7 +1,7 @@
 """The index that travels with the diagrams of a run: which file is which diagram."""
 
 from src.features.wireframe.domain_models.common import StrictModel
-from src.features.wireframe.domain_models.flow_diagram import DiagramView
+from src.features.wireframe.domain_models.diagram import DiagramView
 
 
 class ManifestEntry(StrictModel):

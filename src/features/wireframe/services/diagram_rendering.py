@@ -2,28 +2,31 @@
 
 The views measure text with the same font the renderer paints it in, so a label that
 fits when it is placed also fits when it is drawn; that shared font is why measuring
-and painting live together. The painting makes no placement decisions of its own:
-every coordinate it draws comes from the ``FlowDiagram``, so changing the look of a
-diagram never changes where its elements are.
+and painting live together. Placing turns what a view laid out into a finished
+diagram, with its title, legend and canvas. The painting makes no placement
+decisions of its own: every coordinate it draws comes from the diagram models, so
+changing the look of a diagram never changes where its elements are.
 """
 
 import math
-from collections.abc import Sequence
 from functools import lru_cache
 from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
 
-from src.features.wireframe.domain_models.flow_diagram import (
-    DiagramEdge,
-    DiagramEdgeKind,
-    DiagramNode,
-    FlowDiagram,
-    NodeStyle,
-    Point,
-    Rect,
-    RenderOptions,
-    bounding_rect,
+from src.features.wireframe.domain_models.diagram import (
+    TEMPLATE_MARK,
+    Diagram,
+    DiagramOptions,
+    DiagramPoint,
+    DiagramRect,
+    DiagramText,
+    JourneyCard,
+    JourneyDiagram,
+    JourneyLink,
+    JourneyLinkKind,
+    SiteMapDiagram,
+    SiteMapPage,
 )
 
 # -------------------------
@@ -33,7 +36,7 @@ from src.features.wireframe.domain_models.flow_diagram import (
 # Horizontal padding between a screen card's border and its text.
 CARD_PADDING = 12
 
-# Room a lock takes at the right end of a heading or an item.
+# Room a lock takes at the right end of a heading or a page.
 LOCK_SPACE = 20
 
 _ELLIPSIS = "…"
@@ -74,87 +77,81 @@ def fit_text(text: str, max_width: int, size: int) -> str:
 # -------------------------
 
 
-def anchor_to_origin(
-    app_name: str,
-    nodes: Sequence[DiagramNode],
-    edges: Sequence[DiagramEdge],
-    options: RenderOptions,
-    legend: str = "",
-) -> FlowDiagram:
-    """Add the title and legend, size the canvas, and shift everything into place.
+def place_title_and_canvas(
+    title: str,
+    legend: str,
+    boxes: list[DiagramRect],
+    points: list[DiagramPoint],
+    options: DiagramOptions,
+) -> tuple[Diagram, int, int]:
+    """Place the title and legend above a diagram's content and size the canvas.
 
-    The title is never shortened: the canvas grows to hold it.
+    A view lays its elements out wherever suits it, then passes the boxes they take
+    up and the points its lines pass through. This places the title, and the legend
+    when there is one, above them, and makes the canvas big enough for everything
+    with a margin all round. It returns the frame of the diagram (its title, legend
+    and canvas) and how far the view must move its own elements, right and down, so
+    that they land inside that frame. The title is never shortened: the canvas grows
+    to hold it.
     """
-    # The canvas must cover cards, connector bends and labels alike.
-    extents = [node.bounds for node in nodes]
-    for edge in edges:
-        extents.extend(
-            Rect(x=point.x, y=point.y, width=0, height=0) for point in edge.waypoints
-        )
-        if edge.label_bounds is not None:
-            extents.append(edge.label_bounds)
-    content = bounding_rect(extents)
+    # The canvas must cover every box, and every point a line passes through.
+    content = _bounding_rect(
+        boxes
+        + [DiagramRect(x=point.x, y=point.y, width=0, height=0) for point in points]
+    )
 
     title_size = options.title_font_size + 6
-    title = app_name.strip()
+    title = title.strip()
     top = content.y - options.row_gap
-    legend_bounds = None
+    legend_box = None
     if legend:
         legend_height = options.detail_font_size + 4
-        legend_bounds = Rect(
+        legend_box = DiagramRect(
             x=content.x,
             y=top - legend_height,
             width=measure_text(legend, options.detail_font_size),
             height=legend_height,
         )
-        top = legend_bounds.y - 6
-    title_bounds = Rect(
+        top = legend_box.y - 6
+    title_box = DiagramRect(
         x=content.x,
         y=top - (title_size + 4),
         width=measure_text(title, title_size),
         height=title_size + 4,
     )
 
-    # Layout works in unconstrained coordinates, so translate the result to the margin.
-    full = bounding_rect(
-        [content, title_bounds, *([legend_bounds] if legend_bounds else [])]
-    )
+    full = _bounding_rect([content, title_box, *([legend_box] if legend_box else [])])
     dx = options.margin - full.x
     dy = options.margin - full.y
     padding = 2 * options.margin
-    return FlowDiagram(
-        app_name=app_name,
-        canvas=Rect(
+    frame = Diagram(
+        title=DiagramText(text=title, bounds=title_box.translated(dx, dy)),
+        legend=(
+            DiagramText(text=legend, bounds=legend_box.translated(dx, dy))
+            if legend_box
+            else None
+        ),
+        canvas=DiagramRect(
             x=0,
             y=0,
             width=max(full.width + padding, padding),
             height=max(full.height + padding, padding),
         ),
-        title_bounds=title_bounds.translated(dx, dy),
-        legend=legend,
-        legend_bounds=legend_bounds.translated(dx, dy) if legend_bounds else None,
-        nodes=[
-            node.model_copy(update={"bounds": node.bounds.translated(dx, dy)})
-            for node in nodes
-        ],
-        edges=[_translate_edge(edge, dx, dy) for edge in edges],
     )
+    return frame, dx, dy
 
 
-def _translate_edge(edge: DiagramEdge, dx: int, dy: int) -> DiagramEdge:
-    """Shift a connector and its label by the given offset."""
-    return edge.model_copy(
-        update={
-            "waypoints": [
-                Point(x=point.x + dx, y=point.y + dy) for point in edge.waypoints
-            ],
-            "label_bounds": (
-                edge.label_bounds.translated(dx, dy)
-                if edge.label_bounds is not None
-                else None
-            ),
-        }
-    )
+def _bounding_rect(rects: list[DiagramRect]) -> DiagramRect:
+    """Return the smallest rectangle enclosing every input rectangle."""
+    # An empty diagram has no extent; the canvas then holds the title and margins.
+    if not rects:
+        return DiagramRect(x=0, y=0, width=0, height=0)
+
+    left = min(rect.x for rect in rects)
+    top = min(rect.y for rect in rects)
+    right = max(rect.right for rect in rects)
+    bottom = max(rect.bottom for rect in rects)
+    return DiagramRect(x=left, y=top, width=right - left, height=bottom - top)
 
 
 # -------------------------
@@ -181,32 +178,20 @@ ARROW_SIZE = 9
 DASH_LENGTH = 7
 DASH_GAP = 5
 
-# Colour, width and whether it is dashed, for every kind of connector. Every way a
-# journey moves on looks alike, since its label says what it is; only the way past
-# optional steps is dashed, like their cards, and a missing link is red. Tree
-# branches are thin and carry no arrow.
-_EDGE_STYLES: dict[DiagramEdgeKind, tuple[str, int, bool]] = {
-    DiagramEdgeKind.flow: (PRIMARY_EDGE, 2, False),
-    DiagramEdgeKind.navigation: (PRIMARY_EDGE, 2, False),
-    DiagramEdgeKind.sign_in: (PRIMARY_EDGE, 2, False),
-    DiagramEdgeKind.bypass: (SECONDARY_EDGE, 2, True),
-    DiagramEdgeKind.broken: (BROKEN_EDGE, 2, True),
-    DiagramEdgeKind.tree: (SECONDARY_EDGE, 1, False),
-}
 
-
-def render_png(diagram: FlowDiagram, options: RenderOptions | None = None) -> bytes:
-    """Paint a positioned diagram and return the encoded PNG bytes."""
-    options = options or RenderOptions()
+def render_png(diagram: Diagram, options: DiagramOptions | None = None) -> bytes:
+    """Paint a finished diagram and return the encoded PNG bytes."""
+    options = options or DiagramOptions()
     image = Image.new("RGB", (diagram.canvas.width, diagram.canvas.height), BACKGROUND)
     draw = ImageDraw.Draw(image)
 
     _draw_title(draw, diagram, options)
-    # Connectors go before the cards, so that the cards always sit on top of them.
-    for edge in diagram.edges:
-        _draw_edge(draw, edge, options)
-    for node in diagram.nodes:
-        _draw_node(draw, node, options)
+    if isinstance(diagram, SiteMapDiagram):
+        _draw_site_map(draw, diagram, options)
+    elif isinstance(diagram, JourneyDiagram):
+        _draw_journey(draw, diagram, options)
+    else:
+        raise TypeError(f"There is no painting for a {type(diagram).__name__}.")
 
     buffer = BytesIO()
     image.save(buffer, format="PNG")
@@ -214,46 +199,70 @@ def render_png(diagram: FlowDiagram, options: RenderOptions | None = None) -> by
 
 
 def _draw_title(
-    draw: ImageDraw.ImageDraw, diagram: FlowDiagram, options: RenderOptions
+    draw: ImageDraw.ImageDraw, diagram: Diagram, options: DiagramOptions
 ) -> None:
     """Write the title above the diagram, and the legend under it."""
-    box = diagram.title_bounds
+    title = diagram.title
     draw.text(
-        (box.x, box.center.y),
-        diagram.app_name,
+        (title.bounds.x, title.bounds.center.y),
+        title.text,
         font=diagram_font(options.title_font_size + 6),
         fill=TITLE_TEXT,
         anchor="lm",
     )
-    if diagram.legend_bounds is not None:
-        legend = diagram.legend_bounds
+    if diagram.legend is not None:
+        legend = diagram.legend
         draw.text(
-            (legend.x, legend.center.y),
-            diagram.legend,
+            (legend.bounds.x, legend.bounds.center.y),
+            legend.text,
             font=diagram_font(options.detail_font_size),
             fill=DETAIL_TEXT,
             anchor="lm",
         )
 
 
-def _draw_heading(
-    draw: ImageDraw.ImageDraw, node: DiagramNode, options: RenderOptions
+# -------------------------
+# Painting the site map
+# -------------------------
+
+
+def _draw_site_map(
+    draw: ImageDraw.ImageDraw, diagram: SiteMapDiagram, options: DiagramOptions
 ) -> None:
-    """Paint a dark heading with its title, and a lock when it requires signing in."""
-    box = node.bounds
+    """Paint the lines that hang each page from the one above it, then the pages."""
+    # The lines go first, so that the pages always sit on top of them.
+    for area in diagram.areas:
+        for page in area.pages:
+            if page.connector:
+                draw.line(
+                    [(point.x, point.y) for point in page.connector],
+                    fill=SECONDARY_EDGE,
+                    width=1,
+                )
+    for area in diagram.areas:
+        _draw_heading(draw, area.heading, options)
+        for page in area.pages:
+            _draw_page(draw, page, options)
+
+
+def _draw_heading(
+    draw: ImageDraw.ImageDraw, page: SiteMapPage, options: DiagramOptions
+) -> None:
+    """Paint a dark heading with its name, and a lock when it requires signing in."""
+    box = page.bounds
     draw.rounded_rectangle(
         (box.x, box.y, box.right, box.bottom), radius=CARD_RADIUS, fill=HEADING_FILL
     )
-    _draw_label(draw, node, options, CARD_TITLE_TEXT)
-    if node.locked:
+    _draw_page_text(draw, page, options, CARD_TITLE_TEXT)
+    if page.locked:
         _draw_lock(draw, box.right - LOCK_SPACE // 2 - 4, box.center.y, CARD_TITLE_TEXT)
 
 
-def _draw_item(
-    draw: ImageDraw.ImageDraw, node: DiagramNode, options: RenderOptions
+def _draw_page(
+    draw: ImageDraw.ImageDraw, page: SiteMapPage, options: DiagramOptions
 ) -> None:
-    """Paint a rounded item, with a lock when it requires signing in."""
-    box = node.bounds
+    """Paint a rounded page, with a lock when it requires signing in."""
+    box = page.bounds
     draw.rounded_rectangle(
         (box.x, box.y, box.right, box.bottom),
         radius=box.height // 2,
@@ -261,31 +270,31 @@ def _draw_item(
         outline=CARD_BORDER,
         width=2,
     )
-    _draw_label(draw, node, options, TITLE_TEXT)
-    if node.locked:
+    _draw_page_text(draw, page, options, TITLE_TEXT)
+    if page.locked:
         _draw_lock(draw, box.right - LOCK_SPACE // 2 - 6, box.center.y, LOCK_COLOR)
 
 
-def _draw_label(
-    draw: ImageDraw.ImageDraw, node: DiagramNode, options: RenderOptions, color: str
+def _draw_page_text(
+    draw: ImageDraw.ImageDraw, page: SiteMapPage, options: DiagramOptions, color: str
 ) -> None:
-    """Write a heading's or an item's title, followed by its subtitle in grey."""
-    box = node.bounds
+    """Write a page's name, followed in grey by the template mark when it is one."""
+    box = page.bounds
     left = box.x + CARD_PADDING
     draw.text(
         (left, box.center.y),
-        node.title,
+        page.name,
         font=diagram_font(options.title_font_size),
         fill=color,
         anchor="lm",
     )
-    if node.subtitle:
+    if page.template:
         draw.text(
             (
-                left + measure_text(node.title + " ", options.title_font_size),
+                left + measure_text(page.name + " ", options.title_font_size),
                 box.center.y,
             ),
-            node.subtitle,
+            TEMPLATE_MARK,
             font=diagram_font(options.detail_font_size),
             fill=DETAIL_TEXT,
             anchor="lm",
@@ -300,85 +309,107 @@ def _draw_lock(draw: ImageDraw.ImageDraw, x: int, y: int, color: str) -> None:
     draw.line((x + 4, y - 4, x + 4, y), fill=color, width=2)
 
 
-def _draw_node(
-    draw: ImageDraw.ImageDraw, node: DiagramNode, options: RenderOptions
+# -------------------------
+# Painting a journey
+# -------------------------
+
+# Colour, width and whether it is dashed, for every kind of link. Every way a journey
+# moves on looks alike, since its label says what it is; only the way past optional
+# steps is dashed, like their cards, and a missing link is red.
+_LINK_STYLES: dict[JourneyLinkKind, tuple[str, int, bool]] = {
+    JourneyLinkKind.flow: (PRIMARY_EDGE, 2, False),
+    JourneyLinkKind.navigation: (PRIMARY_EDGE, 2, False),
+    JourneyLinkKind.sign_in: (PRIMARY_EDGE, 2, False),
+    JourneyLinkKind.bypass: (SECONDARY_EDGE, 2, True),
+    JourneyLinkKind.broken: (BROKEN_EDGE, 2, True),
+}
+
+
+def _draw_journey(
+    draw: ImageDraw.ImageDraw, diagram: JourneyDiagram, options: DiagramOptions
 ) -> None:
-    """Paint one node: a screen card with its accent header, a heading, or an item."""
-    if node.style is NodeStyle.heading:
-        _draw_heading(draw, node, options)
-        return
-    if node.style is NodeStyle.item:
-        _draw_item(draw, node, options)
-        return
-    box = node.bounds
-    card = (box.x, box.y, box.right, box.bottom)
+    """Paint the links between the steps, then the cards."""
+    # The links go first, so that the cards always sit on top of them.
+    for link in diagram.links:
+        _draw_link(draw, link, options)
+    for card in diagram.cards:
+        _draw_card(draw, card, options)
+
+
+def _draw_card(
+    draw: ImageDraw.ImageDraw, card: JourneyCard, options: DiagramOptions
+) -> None:
+    """Paint a screen card: its coloured header with the name, the route and the id."""
+    box = card.bounds
+    outline = (box.x, box.y, box.right, box.bottom)
     header_bottom = box.y + CARD_HEADER_HEIGHT
 
-    draw.rounded_rectangle(card, radius=CARD_RADIUS, fill=CARD_FILL)
+    draw.rounded_rectangle(outline, radius=CARD_RADIUS, fill=CARD_FILL)
     # The header is a rounded rectangle whose lower corners are squared off again.
     draw.rounded_rectangle(
         (box.x, box.y, box.right, header_bottom),
         radius=CARD_RADIUS,
-        fill=node.accent_color,
+        fill=card.color,
     )
     draw.rectangle(
         (box.x, header_bottom - CARD_RADIUS, box.right, header_bottom),
-        fill=node.accent_color,
+        fill=card.color,
     )
     # Drawing the border last keeps it unbroken over the header fill.
-    if node.optional:
+    if card.optional:
         _draw_dashed_card_border(draw, box, OPTIONAL_BORDER)
     else:
-        draw.rounded_rectangle(card, radius=CARD_RADIUS, outline=CARD_BORDER, width=2)
+        draw.rounded_rectangle(
+            outline, radius=CARD_RADIUS, outline=CARD_BORDER, width=2
+        )
 
     text_left = box.x + CARD_PADDING
     draw.text(
         (text_left, box.y + CARD_HEADER_HEIGHT // 2),
-        node.title,
+        card.name,
         font=diagram_font(options.title_font_size),
         fill=CARD_TITLE_TEXT,
         anchor="lm",
     )
     draw.text(
         (text_left, header_bottom + CARD_PADDING + options.detail_font_size // 2),
-        node.subtitle,
+        card.route,
         font=diagram_font(options.detail_font_size),
         fill=DETAIL_TEXT,
         anchor="lm",
     )
     draw.text(
         (text_left, box.bottom - CARD_PADDING - options.detail_font_size // 2),
-        node.footer or node.screen_id,
+        card.screen_id,
         font=diagram_font(options.detail_font_size),
         fill=DETAIL_TEXT,
         anchor="lm",
     )
 
 
-def _draw_edge(
-    draw: ImageDraw.ImageDraw, edge: DiagramEdge, options: RenderOptions
+def _draw_link(
+    draw: ImageDraw.ImageDraw, link: JourneyLink, options: DiagramOptions
 ) -> None:
-    """Paint one connector, its arrow head, and its label."""
-    color, width, dashed = _EDGE_STYLES[edge.kind]
+    """Paint one link, its arrow head, and its label."""
+    color, width, dashed = _LINK_STYLES[link.kind]
 
-    points = [(point.x, point.y) for point in edge.waypoints]
+    points = [(point.x, point.y) for point in link.points]
     if dashed:
         _draw_dashed_line(draw, points, color, width)
     else:
         draw.line(points, fill=color, width=width)
-    if edge.kind is not DiagramEdgeKind.tree:
-        _draw_arrow_head(draw, edge.waypoints[-2], edge.waypoints[-1], color)
+    _draw_arrow_head(draw, link.points[-2], link.points[-1], color)
 
-    if edge.label_bounds is None:
+    if link.label is None:
         return
 
-    # The label sits on the background colour so the connector does not cross the text.
-    box = edge.label_bounds.expanded(2)
+    # The label sits on the background colour so the link does not cross the text.
+    box = link.label.bounds.expanded(2)
     draw.rectangle((box.x, box.y, box.right, box.bottom), fill=BACKGROUND)
-    center = edge.label_bounds.center
+    center = link.label.bounds.center
     draw.text(
         (center.x, center.y),
-        edge.label,
+        link.label.text,
         font=diagram_font(options.label_font_size),
         fill=color,
         anchor="mm",
@@ -416,7 +447,9 @@ def _draw_dashed_line(
                 remaining = DASH_LENGTH if drawing else DASH_GAP
 
 
-def _draw_dashed_card_border(draw: ImageDraw.ImageDraw, box: Rect, color: str) -> None:
+def _draw_dashed_card_border(
+    draw: ImageDraw.ImageDraw, box: DiagramRect, color: str
+) -> None:
     """Paint a card's border as dashes along its sides, with its rounded corners."""
     r = CARD_RADIUS
     sides = [
@@ -438,7 +471,7 @@ def _draw_dashed_card_border(draw: ImageDraw.ImageDraw, box: Rect, color: str) -
 
 
 def _draw_arrow_head(
-    draw: ImageDraw.ImageDraw, start: Point, end: Point, color: str
+    draw: ImageDraw.ImageDraw, start: DiagramPoint, end: DiagramPoint, color: str
 ) -> None:
     """Paint a triangular head pointing along the final connector segment."""
     dx, dy = end.x - start.x, end.y - start.y

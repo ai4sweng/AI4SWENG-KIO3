@@ -19,50 +19,45 @@ import re
 from collections import deque
 from collections.abc import Callable
 
-from src.features.wireframe.domain_models.flow_diagram import (
-    DiagramEdge,
-    DiagramEdgeKind,
-    DiagramNode,
-    FlowDiagram,
-    NodeStyle,
-    Point,
-    Rect,
-    RenderOptions,
+from src.features.wireframe.domain_models.diagram import (
+    TEMPLATE_MARK,
+    DiagramOptions,
+    DiagramPoint,
+    DiagramRect,
+    SiteMapArea,
+    SiteMapDiagram,
+    SiteMapPage,
 )
 from src.features.wireframe.domain_models.wireframe import UIScreenBase
 from src.features.wireframe.services.diagram_rendering import (
     CARD_PADDING,
     LOCK_SPACE,
-    anchor_to_origin,
     measure_text,
+    place_title_and_canvas,
 )
 from src.features.wireframe.services.navigation import NavigationModel
 from src.features.wireframe.structured_output import WireframeSkeletonSpec
 
-SITE_MAP_OPTIONS = RenderOptions(column_gap=48, row_gap=10)
+SITE_MAP_OPTIONS = DiagramOptions(column_gap=48, row_gap=10)
 
-TEMPLATE = "template"
 _OTHER_PAGES = "Other pages"
 _HEADING_HEIGHT = 36
 _ITEM_HEIGHT = 30
 # How far each level sits right of the one above, with its branch halfway.
 _INDENT = 24
-# Unused by headings and items, which carry no accent, but required of a node.
-_NO_ACCENT = "#94a3b8"
 # A route parameter, such as {productId} or :productId.
 _ROUTE_PARAMETER = re.compile(r"\{[^}]+\}|/:[A-Za-z]")
 
 
 def build_site_map(
-    skeleton: WireframeSkeletonSpec, options: RenderOptions | None = None
-) -> FlowDiagram:
+    skeleton: WireframeSkeletonSpec, options: DiagramOptions | None = None
+) -> SiteMapDiagram:
     """Place each area of the application as a tree of its pages."""
     options = options or SITE_MAP_OPTIONS
     screens = {screen.id: screen for screen in skeleton.screens}
     children = _hierarchy(skeleton, screens)
 
-    nodes: list[DiagramNode] = []
-    edges: list[DiagramEdge] = []
+    areas: list[SiteMapArea] = []
     left = 0
     for home in children.get(None, []):
         rows = list(_depth_first(home, children))
@@ -70,13 +65,14 @@ def build_site_map(
             _text_width(screens.get(page), page, options) + depth * _INDENT
             for page, depth in rows
         )
-        placed: dict[str, Rect] = {}
+        placed: dict[str, DiagramRect] = {}
+        pages: list[SiteMapPage] = []
         for row, (page, depth) in enumerate(rows):
             screen = screens.get(page)
             if row == 0:
-                bounds = Rect(x=left, y=0, width=width, height=_HEADING_HEIGHT)
+                bounds = DiagramRect(x=left, y=0, width=width, height=_HEADING_HEIGHT)
             else:
-                bounds = Rect(
+                bounds = DiagramRect(
                     x=left + depth * _INDENT,
                     y=_HEADING_HEIGHT
                     + options.row_gap
@@ -85,45 +81,67 @@ def build_site_map(
                     height=_ITEM_HEIGHT,
                 )
             placed[page] = bounds
-            nodes.append(
-                DiagramNode(
-                    screen_id=page,
+            parent = _parent_of(page, children) if row else None
+            connector: list[DiagramPoint] = []
+            if parent is not None:
+                above = placed[parent]
+                branch = above.x + _INDENT // 2
+                connector = [
+                    DiagramPoint(x=branch, y=above.bottom),
+                    DiagramPoint(x=branch, y=bounds.center.y),
+                    DiagramPoint(x=bounds.x, y=bounds.center.y),
+                ]
+            pages.append(
+                SiteMapPage(
+                    screen_id=page if screen else None,
+                    # The pages nothing reaches hang from a heading that is no page.
+                    parent_id=parent if parent in screens else None,
+                    name=screen.name if screen else _OTHER_PAGES,
                     bounds=bounds,
-                    title=screen.name if screen else _OTHER_PAGES,
-                    subtitle=TEMPLATE if screen and _is_template(screen) else "",
-                    accent_color=_NO_ACCENT,
-                    style=NodeStyle.heading if row == 0 else NodeStyle.item,
                     locked=bool(screen) and not screen.is_public,
+                    template=bool(screen) and _is_template(screen),
+                    connector=connector,
                 )
             )
-            if row:
-                parent = placed[_parent_of(page, children)]
-                branch = parent.x + _INDENT // 2
-                edges.append(
-                    DiagramEdge(
-                        kind=DiagramEdgeKind.tree,
-                        from_node=_parent_of(page, children),
-                        to_node=page,
-                        waypoints=[
-                            Point(x=branch, y=parent.bottom),
-                            Point(x=branch, y=bounds.center.y),
-                            Point(x=bounds.x, y=bounds.center.y),
-                        ],
-                    )
-                )
+        areas.append(SiteMapArea(heading=pages[0], pages=pages[1:]))
         left += width + options.column_gap
 
+    every_page = [page for area in areas for page in (area.heading, *area.pages)]
     legend = []
-    if any(node.locked for node in nodes):
+    if any(page.locked for page in every_page):
         legend.append("Lock: requires signing in")
-    if any(node.subtitle for node in nodes):
-        legend.append("template: one page per item, such as a product")
-    return anchor_to_origin(
+    if any(page.template for page in every_page):
+        legend.append(f"{TEMPLATE_MARK}: one page per item, such as a product")
+    frame, dx, dy = place_title_and_canvas(
         site_map_title(skeleton),
-        nodes,
-        edges,
-        options,
-        legend=" · ".join(legend),
+        " · ".join(legend),
+        boxes=[page.bounds for page in every_page],
+        points=[point for page in every_page for point in page.connector],
+        options=options,
+    )
+    return SiteMapDiagram(
+        title=frame.title,
+        legend=frame.legend,
+        canvas=frame.canvas,
+        areas=[_moved_area(area, dx, dy) for area in areas],
+    )
+
+
+def _moved_area(area: SiteMapArea, dx: int, dy: int) -> SiteMapArea:
+    """The area with every page moved right by dx and down by dy."""
+    return SiteMapArea(
+        heading=_moved_page(area.heading, dx, dy),
+        pages=[_moved_page(page, dx, dy) for page in area.pages],
+    )
+
+
+def _moved_page(page: SiteMapPage, dx: int, dy: int) -> SiteMapPage:
+    """The page and the line that hangs it, moved right by dx and down by dy."""
+    return page.model_copy(
+        update={
+            "bounds": page.bounds.translated(dx, dy),
+            "connector": [point.translated(dx, dy) for point in page.connector],
+        }
     )
 
 
@@ -234,14 +252,14 @@ def _is_template(screen: UIScreenBase) -> bool:
     return bool(_ROUTE_PARAMETER.search(screen.route))
 
 
-def _text_width(screen: UIScreenBase | None, page: str, options: RenderOptions) -> int:
+def _text_width(screen: UIScreenBase | None, page: str, options: DiagramOptions) -> int:
     """Width a heading or an item needs for its name, its mark and its lock."""
     if screen is None:
         return measure_text(_OTHER_PAGES, options.title_font_size) + 2 * CARD_PADDING
     width = measure_text(screen.name, options.title_font_size) + 2 * CARD_PADDING
     if _is_template(screen):
         width += measure_text(" ", options.title_font_size)
-        width += measure_text(TEMPLATE, options.detail_font_size)
+        width += measure_text(TEMPLATE_MARK, options.detail_font_size)
     if not screen.is_public:
         width += LOCK_SPACE
     return width

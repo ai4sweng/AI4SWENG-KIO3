@@ -1,4 +1,4 @@
-from src.features.wireframe.domain_models.flow_diagram import DiagramView
+from src.features.wireframe.domain_models.diagram import DiagramView
 from src.features.wireframe.services.diagram_catalog import list_diagrams
 from tests.features.wireframe.factories import make_shop_skeleton, make_skeleton
 
@@ -20,7 +20,7 @@ def test_a_run_lists_its_site_map_and_each_journey():
 
 def test_each_diagram_is_drawn_with_the_title_it_is_listed_with():
     for entry in list_diagrams(make_shop_skeleton()):
-        assert entry.draw().app_name == entry.title
+        assert entry.draw().title.text == entry.title
 
 
 def test_a_journey_is_described_by_its_actor_and_where_it_starts_and_ends():

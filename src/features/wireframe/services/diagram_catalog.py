@@ -17,7 +17,7 @@ from src.features.wireframe.domain_models.diagram_manifest import (
     DiagramManifest,
     ManifestEntry,
 )
-from src.features.wireframe.domain_models.flow_diagram import DiagramView, FlowDiagram
+from src.features.wireframe.domain_models.diagram import Diagram, DiagramView
 from src.features.wireframe.domain_models.wireframe import UserJourney
 from src.features.wireframe.services.diagram_journey import (
     build_journey_diagram,
@@ -43,7 +43,7 @@ class DiagramEntry:
     view: DiagramView
     title: str
     description: str
-    draw: Callable[[], FlowDiagram]
+    draw: Callable[[], Diagram]
 
 
 def list_diagrams(skeleton: WireframeSkeletonSpec) -> list[DiagramEntry]:

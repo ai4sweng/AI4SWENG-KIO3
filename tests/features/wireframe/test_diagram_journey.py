@@ -1,5 +1,6 @@
 """Tests for the task flow diagram of a user journey."""
 
+from src.features.wireframe.domain_models.diagram import DiagramText
 from src.features.wireframe.domain_models.wireframe import UserJourney
 from src.features.wireframe.services.diagram_journey import build_journey_diagram
 from src.features.wireframe.services.diagram_rendering import render_png
@@ -37,11 +38,20 @@ def with_steps(
     )
 
 
+def text_of(label: DiagramText | None) -> str:
+    return label.text if label else ""
+
+
 def connectors(skeleton: WireframeSkeletonSpec, journey_id: str) -> list[tuple]:
     diagram = build_journey_diagram(skeleton, journey(skeleton, journey_id))
     return [
-        (edge.from_node, edge.to_node, edge.kind.value, edge.label)
-        for edge in diagram.edges
+        (
+            diagram.cards[link.from_step].screen_id,
+            diagram.cards[link.to_step].screen_id,
+            link.kind.value,
+            text_of(link.label),
+        )
+        for link in diagram.links
     ]
 
 
@@ -50,17 +60,17 @@ def test_each_step_is_a_card_in_one_row_in_order():
 
     diagram = build_journey_diagram(skeleton, journey(skeleton, "JRN-1"))
 
-    assert [node.screen_id for node in diagram.nodes] == [
+    assert [card.screen_id for card in diagram.cards] == [
         Shop.CATALOG,
         Shop.PRODUCT,
         Shop.CART,
         Shop.SIGN_IN,
         Shop.CHECKOUT,
     ]
-    lefts = [node.bounds.x for node in diagram.nodes]
+    lefts = [card.bounds.x for card in diagram.cards]
     assert lefts == sorted(lefts)
-    assert len({node.bounds.y for node in diagram.nodes}) == 1
-    assert diagram.app_name == "Buy a product · Customer · story 1"
+    assert len({card.bounds.y for card in diagram.cards}) == 1
+    assert diagram.title.text == "Buy a product · Customer · story 1"
 
 
 def test_each_connector_says_how_the_journey_moves_on():
@@ -106,17 +116,40 @@ def test_an_optional_step_is_dashed_and_an_arc_goes_past_it():
 
     diagram = build_journey_diagram(skeleton, journey(skeleton, "JRN-1"))
 
-    assert [node.optional for node in diagram.nodes] == [
+    assert [card.optional for card in diagram.cards] == [
         False,
         True,
         False,
         False,
         False,
     ]
-    [arc] = [edge for edge in diagram.edges if edge.kind.value == "bypass"]
-    # Without the product, the header takes the customer to the cart.
-    assert (arc.from_node, arc.to_node, arc.label) == (Shop.CATALOG, Shop.CART, "Menu")
-    assert arc.waypoints[1].y < diagram.nodes[0].bounds.y
+    [arc] = [link for link in diagram.links if link.kind.value == "bypass"]
+    # Without the product, step 1, the header takes the customer to the cart.
+    assert (arc.from_step, arc.to_step, text_of(arc.label)) == (0, 2, "Menu")
+    assert arc.points[1].y < diagram.cards[0].bounds.y
+
+
+def test_a_link_names_the_steps_it_joins_even_when_a_screen_repeats():
+    # The catalog is the first step and the last: the menu from the orders leads
+    # to the last one, not back to the first.
+    skeleton = with_steps(
+        make_shop_skeleton(),
+        "JRN-2",
+        Shop.CATALOG,
+        Shop.SIGN_IN,
+        Shop.ACCOUNT,
+        Shop.ORDERS,
+        Shop.CATALOG,
+    )
+
+    diagram = build_journey_diagram(skeleton, journey(skeleton, "JRN-2"))
+
+    assert [(link.from_step, link.to_step) for link in diagram.links] == [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+    ]
 
 
 def test_a_missing_link_is_drawn_as_broken():
@@ -159,5 +192,5 @@ def test_cards_and_gaps_grow_so_that_long_names_and_labels_are_not_shortened():
 
     diagram = build_journey_diagram(skeleton, journey(skeleton, "JRN-1"))
 
-    assert diagram.nodes[1].title == long_name
-    assert diagram.edges[0].label == long_label
+    assert diagram.cards[1].name == long_name
+    assert text_of(diagram.links[0].label) == long_label
