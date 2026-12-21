@@ -30,6 +30,11 @@ JudgementFindingId = Annotated[
 ]
 
 
+# The enums below are part of the schema the judge answers with. Each is described
+# by a comment and not a docstring: a docstring would change that schema.
+
+
+# How serious a finding is.
 class JudgementSeverity(str, Enum):
     critical = "critical"
     error = "error"
@@ -37,6 +42,7 @@ class JudgementSeverity(str, Enum):
     info = "info"
 
 
+# How far the skeleton covers a user story or a requirement.
 class AssessmentStatus(str, Enum):
     covered = "covered"
     partially_covered = "partially_covered"
@@ -44,6 +50,8 @@ class AssessmentStatus(str, Enum):
     not_applicable = "not_applicable"
 
 
+# Whether the change a finding recommends must be made (and is then made by the
+# functional refinement) or is only a suggestion.
 class RecommendationStrength(str, Enum):
     necessary = "necessary"
     optional = "optional"

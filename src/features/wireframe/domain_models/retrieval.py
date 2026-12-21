@@ -1,3 +1,5 @@
+"""A knowledge-base entry that retrieval picked for a run, with its score."""
+
 from dataclasses import dataclass
 
 from src.features.wireframe.domain_models.uikb import UIKBEntry

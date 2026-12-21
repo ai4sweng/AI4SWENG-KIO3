@@ -1,3 +1,5 @@
+"""Retrieval of the knowledge-base entries that bear on a run's requirements."""
+
 import re
 from collections.abc import Iterable
 

@@ -1,3 +1,5 @@
+"""Refinement from user feedback: the LLM extracts the requests and applies them."""
+
 from collections.abc import Sequence
 
 from src.features.wireframe.domain_models.feedback import FeedbackRequest

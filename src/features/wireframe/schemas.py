@@ -67,6 +67,8 @@ class UserStoryIn(BaseModel):
 
 
 class GenerateWireframesIn(BaseModel):
+    """What a generation receives: the inputs and the LLM to use."""
+
     requirements: list[RequirementIn] = Field(min_length=1)
     user_stories: list[UserStoryIn] = Field(min_length=1)
     llm: LLMParameters
@@ -103,6 +105,8 @@ class SuggestionOut(BaseModel):
 
 
 class GenerateWireframesOut(BaseModel):
+    """What a generation returns: the overview of the new run, without its skeleton."""
+
     run_id: str
     errors_total: int
     summary: RunSummary
@@ -112,6 +116,7 @@ class GenerateWireframesOut(BaseModel):
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
+        """Build the generation response from the stored run."""
         return cls(
             run_id=wireframe.run_id,
             errors_total=_count_errors(wireframe),
@@ -139,6 +144,8 @@ class WireframeDetail(str, Enum):
 
 
 class ValidationIssueOut(BaseModel):
+    """One problem the validation found in the skeleton."""
+
     code: str
     message: str
     severity: str
@@ -162,6 +169,7 @@ class WireframeOut(BaseModel):
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
+        """Build the summary of a saved run from the stored run."""
         return cls(**_run_fields(wireframe))
 
 
@@ -176,6 +184,7 @@ class WireframeDetailOut(WireframeOut):
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
+        """Build the full detail of a saved run from the stored run."""
         fields = _run_fields(wireframe)
         return cls(
             **fields,
@@ -192,6 +201,8 @@ class WireframeDetailOut(WireframeOut):
 
 
 class RefineWireframesIn(BaseModel):
+    """What a refinement receives: the feedback and the LLM to use."""
+
     feedback: str = Field(min_length=1)
     llm: LLMParameters
 
@@ -202,6 +213,8 @@ class RefineWireframesIn(BaseModel):
 
 
 class RefineWireframesOut(BaseModel):
+    """What a refinement returns: the new run's overview and its requests."""
+
     run_id: str
     parent_run_id: str
     errors_total: int
@@ -215,6 +228,7 @@ class RefineWireframesOut(BaseModel):
 
     @classmethod
     def from_wireframe(cls, wireframe: Wireframe):
+        """Build the refinement response from the stored run."""
         return cls(
             run_id=wireframe.run_id,
             parent_run_id=wireframe.parent_run_id,

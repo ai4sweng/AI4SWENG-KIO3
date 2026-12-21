@@ -1,3 +1,5 @@
+"""The controller of the wireframe routes: runs each handler and shapes its answer."""
+
 from fastapi import Response
 from loguru import logger
 
@@ -24,6 +26,8 @@ from src.features.wireframe.schemas import (
 
 
 class WireframeController:
+    """Runs the handler of each wireframe route and wraps its result for the API."""
+
     def __init__(
         self,
         llm_factory: LLMFactoryDep,
@@ -36,6 +40,7 @@ class WireframeController:
         self,
         request: KioRequest[GenerateWireframesIn],
     ) -> KioResponse[GenerateWireframesOut]:
+        """Generate and save a run with the LLM the request names."""
         logger.trace("generating wireframes")
         payload = request.payload
 
@@ -49,6 +54,7 @@ class WireframeController:
     async def get_wireframe(
         self, run_id: str, detail: WireframeDetail
     ) -> KioResponse[WireframeDetailOut | WireframeOut]:
+        """Return a saved run at the level of detail asked for."""
         logger.trace("fetching wireframe run {} ({})", run_id, detail.value)
 
         handler = GetWireframeHandler(self.wireframe_repo)
@@ -63,6 +69,7 @@ class WireframeController:
         run_id: str,
         request: KioRequest[RefineWireframesIn],
     ) -> KioResponse[RefineWireframesOut]:
+        """Refine a saved run with the feedback and the LLM the request names."""
         logger.trace("refining wireframe run {}", run_id)
         payload = request.payload
 
@@ -76,6 +83,7 @@ class WireframeController:
     # no JSON to wrap. Errors, such as an unknown run, still answer in JSON.
 
     async def get_wireframe_diagrams(self, run_id: str) -> Response:
+        """Answer with a ZIP of every diagram of a saved run."""
         logger.trace("packing the diagrams of wireframe run {}", run_id)
 
         handler = GetWireframeDiagramsHandler(self.wireframe_repo)
@@ -92,6 +100,7 @@ class WireframeController:
         )
 
     async def get_wireframe_diagram(self, run_id: str, diagram_id: str) -> Response:
+        """Answer with one diagram of a saved run as a PNG image."""
         logger.trace("drawing diagram {} of wireframe run {}", diagram_id, run_id)
 
         handler = GetWireframeDiagramHandler(self.wireframe_repo)

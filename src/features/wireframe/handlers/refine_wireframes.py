@@ -1,3 +1,9 @@
+"""Refinement of a run: from user feedback to a new run that points to it.
+
+The handler rebuilds the domain models from the saved run, has the LLM apply the
+feedback, validates the result and saves it as a new run.
+"""
+
 from collections.abc import Sequence
 from dataclasses import asdict
 from time import perf_counter
@@ -26,6 +32,8 @@ from src.services.interfaces import ILLM, IWireframeRepository
 
 
 class RefineWireframesHandler:
+    """Applies user feedback to a saved run and saves the result as a new run."""
+
     def __init__(self, llm: ILLM, wireframe_repo: IWireframeRepository) -> None:
         """Initialize refinement with the LLM that revises the skeleton."""
         self.llm = llm

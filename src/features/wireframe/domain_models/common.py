@@ -1,3 +1,5 @@
+"""Pieces shared by the domain models: patterns, evidence links and StrictModel."""
+
 from enum import Enum
 from typing import Annotated
 

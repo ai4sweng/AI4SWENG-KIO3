@@ -12,6 +12,8 @@ from src.services.interfaces import IWireframeRepository
 
 
 class GetWireframeDiagramsHandler:
+    """Draws every diagram of a saved run and packs them in a ZIP."""
+
     def __init__(self, wireframe_repo: IWireframeRepository) -> None:
         self.wireframe_repo = wireframe_repo
 
@@ -22,6 +24,8 @@ class GetWireframeDiagramsHandler:
 
 
 class GetWireframeDiagramHandler:
+    """Draws one diagram of a saved run."""
+
     def __init__(self, wireframe_repo: IWireframeRepository) -> None:
         self.wireframe_repo = wireframe_repo
 

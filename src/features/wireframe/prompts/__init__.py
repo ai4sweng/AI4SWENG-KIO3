@@ -1,3 +1,5 @@
+"""The prompt templates of the pipeline, and the function that renders them."""
+
 from pathlib import Path
 from typing import Literal
 

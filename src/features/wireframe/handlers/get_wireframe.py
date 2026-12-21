@@ -1,9 +1,13 @@
+"""Reading of a saved run by its id."""
+
 from src.core.exceptions.base import NotFoundException
 from src.features.wireframe.models import Wireframe
 from src.services.interfaces import IWireframeRepository
 
 
 class GetWireframeHandler:
+    """Reads one saved run."""
+
     def __init__(self, wireframe_repo: IWireframeRepository) -> None:
         self.wireframe_repo = wireframe_repo
 

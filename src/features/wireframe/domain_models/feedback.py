@@ -18,6 +18,8 @@ FeedbackRequestId = Annotated[
 ]
 
 
+# Whether the skeleton was changed for a request or already did what it asks.
+# A comment and not a docstring: a docstring would change the schema sent to the LLM.
 class FeedbackRequestStatus(str, Enum):
     applied = "applied"
     already_satisfied = "already_satisfied"

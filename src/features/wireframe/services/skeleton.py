@@ -1,3 +1,5 @@
+"""Generation of the first skeleton by the LLM (step 1 of the pipeline)."""
+
 from collections.abc import Sequence
 
 from src.services.interfaces import ILLM

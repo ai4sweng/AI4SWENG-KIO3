@@ -1,3 +1,5 @@
+"""Entries of the UI knowledge base: patterns, guidelines and anti-patterns."""
+
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Annotated

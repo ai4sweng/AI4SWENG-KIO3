@@ -1,3 +1,5 @@
+"""A user story as the pipeline takes it in."""
+
 from typing import Annotated
 
 from pydantic import Field

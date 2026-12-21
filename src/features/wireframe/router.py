@@ -1,3 +1,8 @@
+"""The HTTP routes of the wireframe feature.
+
+The docstring of each route is its description in the OpenAPI docs (Swagger).
+"""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -27,6 +32,10 @@ async def post_generate_wireframes(
     request: KioRequest[GenerateWireframesIn],
     wireframe_controller: WireframeControllerDep,
 ) -> KioResponse[GenerateWireframesOut]:
+    """Generate the wireframe skeleton of some requirements and user stories.
+
+    The run is saved, and the answer gives its id, its summary and its diagrams.
+    """
     return await wireframe_controller.post_generate_wireframes(request)
 
 
@@ -49,6 +58,10 @@ async def get_wireframe(
         ),
     ] = WireframeDetail.summary,
 ) -> KioResponse[WireframeDetailOut | WireframeOut]:
+    """Return a saved run, with its skeleton.
+
+    With detail=full it also returns what serves to debug or audit the run.
+    """
     return await wireframe_controller.get_wireframe(run_id, detail)
 
 
@@ -62,6 +75,10 @@ async def post_refine_wireframes(
     request: KioRequest[RefineWireframesIn],
     wireframe_controller: WireframeControllerDep,
 ) -> KioResponse[RefineWireframesOut]:
+    """Apply feedback in natural language to a saved run.
+
+    The run is not changed: the result is saved as a new run that points to it.
+    """
     return await wireframe_controller.post_refine_wireframes(run_id, request)
 
 
@@ -83,6 +100,7 @@ async def get_wireframe_diagrams(
     run_id: str,
     wireframe_controller: WireframeControllerDep,
 ) -> Response:
+    """Return every diagram of a saved run in a ZIP file."""
     return await wireframe_controller.get_wireframe_diagrams(run_id)
 
 
@@ -102,4 +120,5 @@ async def get_wireframe_diagram(
     diagram_id: str,
     wireframe_controller: WireframeControllerDep,
 ) -> Response:
+    """Return one diagram of a saved run; the run's diagram list gives the ids."""
     return await wireframe_controller.get_wireframe_diagram(run_id, diagram_id)

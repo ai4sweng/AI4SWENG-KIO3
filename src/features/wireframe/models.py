@@ -55,6 +55,7 @@ class Wireframe(Base):
     )
 
     def as_dict(self) -> dict[str, Any]:
+        """The run as the column values the repository inserts."""
         # `id` is omitted on purpose: it is assigned by the database.
         return {
             "run_id": self.run_id,

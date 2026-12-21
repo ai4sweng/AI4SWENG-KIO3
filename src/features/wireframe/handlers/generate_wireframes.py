@@ -97,6 +97,8 @@ def prepare_user_stories(
 
 
 class GenerateWireframesHandler:
+    """Runs the generation pipeline and saves the run."""
+
     def __init__(self, llm: ILLM, wireframe_repo: IWireframeRepository) -> None:
         """Initialize generation with the LLM used by every pipeline stage."""
         self.llm = llm
@@ -107,7 +109,7 @@ class GenerateWireframesHandler:
         requirements: Sequence[RequirementIn],
         user_stories: Sequence[UserStoryIn],
     ) -> Wireframe:
-        """Generate, validate, refine, judge, and save one wireframe skeleton.
+        """Generate, validate and repair, judge, refine and save one skeleton.
 
         Only the first of the two stages exists so far: the skeleton (screens,
         navigation flows and trace links). The screen detail stage will take the

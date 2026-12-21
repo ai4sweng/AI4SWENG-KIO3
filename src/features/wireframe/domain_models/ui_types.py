@@ -1,3 +1,5 @@
+"""Closed lists of screen purposes and UI component types."""
+
 from enum import Enum
 
 # -------------------------

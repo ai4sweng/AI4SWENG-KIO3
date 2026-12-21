@@ -42,6 +42,11 @@ def serialize_user_stories(
 
 
 def load_knowledge_base(path: Path) -> list[UIKBEntry]:
+    """Load every valid entry of the UI knowledge base in a folder of JSON files.
+
+    A file that cannot be read, or an entry that does not match the model, is
+    skipped with a warning rather than failing the run.
+    """
     if not path.exists():
         logger.warning("UI knowledge base directory not found: {}", path)
         return []

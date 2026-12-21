@@ -1,3 +1,5 @@
+"""A functional requirement as the pipeline takes it in."""
+
 from typing import Annotated, Any
 
 from pydantic import Field

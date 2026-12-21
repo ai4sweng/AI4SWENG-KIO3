@@ -1,3 +1,5 @@
+"""The wireframe tools of the KIO agent: generation and refinement in a session."""
+
 from typing import TypeVar
 
 from src.core.exceptions.base import ValidationException
@@ -40,6 +42,10 @@ async def generate_wireframes(
     deps: ToolDependencies,
     session_id: str,
 ) -> GenerateWireframesOut:
+    """Generate the wireframes of the session's requirements and user stories.
+
+    The new run is stored in the session, so a later refinement starts from it.
+    """
     user_stories = _required_session_list(
         deps, session_id, "user_stories", UserStory, "generate_user_stories"
     )
@@ -81,6 +87,10 @@ async def refine_wireframes(
     deps: ToolDependencies,
     session_id: str,
 ) -> RefineWireframesOut:
+    """Refine the session's wireframes with the request prompt as feedback.
+
+    The new run replaces the old one in the session.
+    """
     wireframe = _required_session_wireframe(deps, session_id)
     # The request prompt is the feedback, as in the other refinement tools.
     feedback = deps.session.get_value(session_id, "prompt", str)
