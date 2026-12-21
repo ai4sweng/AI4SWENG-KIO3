@@ -11,6 +11,7 @@ from src.features.wireframe.domain_models.judgement import (
 )
 from src.features.wireframe.domain_models.run_summary import (
     Coverage,
+    CoverageCounts,
     JourneyRef,
     NamedRef,
     RunCounts,
@@ -54,9 +55,12 @@ def summarize_run(
 
 def _status_counts(
     assessments: Sequence[UserStoryAssessment] | Sequence[RequirementAssessment],
-) -> dict[str, int]:
-    """Count the assessments by status, in the order the statuses are declared."""
+) -> CoverageCounts:
+    """Count the assessments by status, with zero for a status none of them has."""
     counts = Counter(assessment.status for assessment in assessments)
-    return {
-        status.value: counts[status] for status in AssessmentStatus if counts[status]
-    }
+    return CoverageCounts(
+        covered=counts[AssessmentStatus.covered],
+        partially_covered=counts[AssessmentStatus.partially_covered],
+        missing=counts[AssessmentStatus.missing],
+        not_applicable=counts[AssessmentStatus.not_applicable],
+    )

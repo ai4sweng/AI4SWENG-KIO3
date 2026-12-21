@@ -27,11 +27,24 @@ class RunCounts(StrictModel):
     journeys: int
 
 
+class CoverageCounts(StrictModel):
+    """How many assessments the judge gave each status.
+
+    Every status is present, with zero when the judge gave it to none.
+    """
+
+    # One field per value of AssessmentStatus, in the same order: a test checks it.
+    covered: int
+    partially_covered: int
+    missing: int
+    not_applicable: int
+
+
 class Coverage(StrictModel):
     """How many user stories and requirements the judge gave each status."""
 
-    user_stories: dict[str, int]
-    requirements: dict[str, int]
+    user_stories: CoverageCounts
+    requirements: CoverageCounts
 
 
 class RunSummary(StrictModel):
