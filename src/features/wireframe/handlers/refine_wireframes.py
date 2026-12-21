@@ -17,9 +17,6 @@ from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.handlers.get_wireframe import GetWireframeHandler
 from src.features.wireframe.models import Wireframe
-from src.features.wireframe.services.development_output import (
-    save_development_output,
-)
 from src.features.wireframe.services.integrity_validation import (
     validate_skeleton_integrity,
 )
@@ -150,8 +147,6 @@ class RefineWireframesHandler:
                 ],
             )
         )
-
-        save_development_output(wireframe)
 
         logger.info(
             "Refinement of run {} done in {:.0f} s: new run {}, {} requests, "

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from src.core.exceptions.base import (
@@ -214,22 +212,6 @@ async def test_a_screen_added_for_a_request_is_traced_to_it() -> None:
 
     # Neither untraced nor an unknown input: the request justifies the screen.
     assert refined.validation_issues == []
-
-
-@pytest.mark.asyncio
-async def test_each_refinement_writes_its_development_output(
-    development_output_dir: Path,
-) -> None:
-    repo = InMemoryWireframeRepository()
-    parent = await generated_run(repo)
-
-    refined = await RefineWireframesHandler(
-        refining_llm("Rename the application."), repo
-    ).handle(parent.run_id, FEEDBACK)
-
-    run_dir = development_output_dir / refined.run_id
-    assert (run_dir / "diagrams" / "site-map.png").exists()
-    assert FEEDBACK in (run_dir / "result.json").read_text(encoding="utf-8")
 
 
 # -------------------------

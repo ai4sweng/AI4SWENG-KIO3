@@ -1,21 +1,11 @@
 from collections.abc import Callable
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from main import app
-from src.features.wireframe.services import development_output
 from src.services.repositories.wireframe_repository import WireframeRepository
 from tests.features.wireframe.factories import InMemoryWireframeRepository
-
-
-@pytest.fixture(autouse=True)
-def development_output_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Keep the temporary development output of every run out of the repository."""
-    target = tmp_path / "wireframes"
-    monkeypatch.setattr(development_output, "DEVELOPMENT_OUTPUT_DIR", target)
-    return target
 
 
 @pytest.fixture

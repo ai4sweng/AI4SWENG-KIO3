@@ -1,6 +1,3 @@
-import json
-from pathlib import Path
-
 import httpx
 import openai
 import pytest
@@ -67,33 +64,6 @@ async def test_each_run_is_saved_with_the_input_it_was_generated_from() -> None:
     assert [s["text"] for s in result.input_user_stories] == [
         make_user_story_payload()["text"]
     ]
-
-
-@pytest.mark.asyncio
-async def test_each_run_writes_its_development_output(
-    development_output_dir: Path,
-) -> None:
-    result = await GenerateWireframesHandler(
-        FakeWireframeLLM(), InMemoryWireframeRepository()
-    ).handle(*inputs())
-
-    run_dir = development_output_dir / result.run_id
-    assert {path.name for path in run_dir.iterdir()} == {
-        "input.json",
-        "skeleton.json",
-        "result.json",
-        "diagrams",
-    }
-    skeleton = json.loads((run_dir / "skeleton.json").read_text(encoding="utf-8"))
-    assert skeleton["app_name"] == "Shop"
-    # The same images as the diagrams ZIP: the site map and one per journey.
-    assert {path.name for path in (run_dir / "diagrams").iterdir()} == {
-        "site-map.png",
-        *(
-            f"journey-{journey['id'].lower()}.png"
-            for journey in skeleton["information_architecture"]["journeys"]
-        ),
-    }
 
 
 @pytest.mark.asyncio

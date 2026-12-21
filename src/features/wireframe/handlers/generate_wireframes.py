@@ -24,9 +24,6 @@ from src.features.wireframe.domain_models.requirements import FormalRequirement
 from src.features.wireframe.domain_models.user_stories import FormalUserStory
 from src.features.wireframe.domain_models.validation import WireframeValidationIssue
 from src.features.wireframe.models import Wireframe
-from src.features.wireframe.services.development_output import (
-    save_development_output,
-)
 from src.features.wireframe.schemas import RequirementIn, UserStoryIn
 from src.features.wireframe.services.functional_refinement import (
     refine_functionally_until_improved,
@@ -275,8 +272,6 @@ class GenerateWireframesHandler:
                 ),
             )
         )
-
-        save_development_output(wireframe)
 
         logger.info(
             "Run {} done in {:.0f} s: {} screens, {} flows, {} trace links, "
