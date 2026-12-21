@@ -6,7 +6,10 @@ application's entry when it is public, and the page each actor lands on after
 signing in. Under a home hang the destinations of the persistent menus of its
 area; under each page, the pages its flows and tabs open, so that a detail page
 hangs from its list and a step of a process from the one before. Every page
-appears once, under the first page that reaches it.
+appears once, under the first page that reaches it. A page that no area reaches,
+such as a private checkout that only a public cart opens when the customer lands
+on a home of their own, hangs from the page that opens it; only the pages that
+nothing opens go under Other pages.
 
 Signing in is not a page of the map: a lock marks the pages that need it, and
 nothing hangs from a sign-in screen. A public application lists its sign-in
@@ -221,11 +224,75 @@ def _hierarchy(
                 if target in screens and screens[target].is_public:
                     placed.add(target)
 
+    # A page that no area reached may still open from a page on the map, such as a
+    # private checkout that only a public cart opens when its actor lands on a home
+    # of their own. It hangs from the page that opens it, or from the home of that
+    # page's area when the menu opens it. Only what nothing opens is left over.
+    _hang_from_openers(children, placed, screens, flows, sign_ins)
+
     others = [screen_id for screen_id in screens if screen_id not in placed]
     if others:
         children[None].append(_OTHER_PAGES)
         children[_OTHER_PAGES] = others
     return children
+
+
+def _hang_from_openers(
+    children: dict[str | None, list[str]],
+    placed: set[str],
+    screens: dict[str, UIScreenBase],
+    flows: dict[str, list[str]],
+    sign_ins: set[str],
+) -> None:
+    """Hang each page that no area reached from a page on the map that opens it.
+
+    It runs until nothing changes, since a page hung this way may open others.
+    Pages are tried in skeleton order, and so are the pages that may open them.
+    """
+    changed = True
+    while changed:
+        changed = False
+        for page in screens:
+            if page in placed:
+                continue
+            parent = _opener_of(page, children, screens, flows, sign_ins)
+            if parent is not None:
+                children.setdefault(parent, []).append(page)
+                placed.add(page)
+                changed = True
+
+
+def _opener_of(
+    page: str,
+    children: dict[str | None, list[str]],
+    screens: dict[str, UIScreenBase],
+    flows: dict[str, list[str]],
+    sign_ins: set[str],
+) -> str | None:
+    """The page on the map that a page left out hangs from, or None.
+
+    That is the first page whose flows or tabs open it or, failing that, the home
+    of the area of the first page whose menu does. Nothing hangs from a sign-in
+    screen.
+    """
+    on_map = {item for items in children.values() for item in items}
+    openers = [
+        opener for opener in screens if opener in on_map and opener not in sign_ins
+    ]
+    for opener in openers:
+        if page in flows.get(opener, []) or page in screens[opener].section_navigation:
+            return opener
+    for opener in openers:
+        if page in screens[opener].global_navigation:
+            return _home_of(opener, children)
+    return None
+
+
+def _home_of(page: str, children: dict[str | None, list[str]]) -> str:
+    """The home at the top of the area a page hangs in."""
+    while page not in children[None]:
+        page = _parent_of(page, children)
+    return page
 
 
 def site_map_title(skeleton: WireframeSkeletonSpec) -> str:

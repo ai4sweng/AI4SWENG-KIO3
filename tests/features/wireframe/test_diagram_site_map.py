@@ -124,6 +124,33 @@ def test_a_page_reached_once_per_item_is_a_template():
     assert "template" in diagram.legend.text
 
 
+def test_a_page_no_area_reaches_hangs_from_the_page_that_opens_it():
+    # The customer lands on the account after signing in, so the customer's area
+    # starts there and never goes through the cart. The checkout, which only the
+    # cart opens, still hangs from the cart instead of going under Other pages.
+    skeleton = make_shop_skeleton()
+    architecture = skeleton.information_architecture
+    actors = [
+        actor.model_copy(update={"after_sign_in_screen_id": Shop.ACCOUNT})
+        if actor.id == Shop.CUSTOMER
+        else actor
+        for actor in architecture.actors
+    ]
+
+    diagram = build_site_map(
+        skeleton.model_copy(
+            update={
+                "information_architecture": architecture.model_copy(
+                    update={"actors": actors}
+                )
+            }
+        )
+    )
+
+    assert under(diagram, Shop.CART) == [Shop.CHECKOUT]
+    assert None not in homes(diagram)
+
+
 def test_a_page_nothing_reaches_goes_under_other_pages():
     skeleton = make_shop_skeleton()
     lonely = make_architecture_screen(
