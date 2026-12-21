@@ -15,6 +15,9 @@ from src.features.requirement import (
 from src.features.user_story import (
     models as user_story_models,  # type: ignore # noqa: F401
 )
+from src.features.wireframe import (
+    models as wireframe_models,  # type: ignore # noqa: F401
+)
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

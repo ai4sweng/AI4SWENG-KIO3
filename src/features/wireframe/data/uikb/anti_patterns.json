@@ -1,0 +1,167 @@
+[
+  {
+    "id": "UIKB-ANTI-01",
+    "name": "One-Way Funnel",
+    "type": "anti_pattern",
+    "description": "Every navigation flow advances exactly one step and none returns, producing a single chain from the entry screen to a terminal one. The result is not an application but a corridor: a user who reaches the cart cannot go back to the catalogue, and one who finishes an order can never browse again. This shape appears almost automatically when screens are derived by walking requirements or user stories in order, because each story reads as a forward sequence and nothing in the input asks for the way back. The remedy is to treat the sitemap as a graph: after laying out the forward path, give every screen a route out other than the next step — back to the screen before it, back to the listing or hub it came from, or on to a related section.",
+    "applicability": {
+      "preconditions": [
+        "Screens were derived by walking user stories or requirements as ordered sequences.",
+        "No persistent navigation shell exists to provide escape routes implicitly."
+      ],
+      "when_not_to_use": [
+        "The flow count is close to the screen count minus one, which indicates a bare chain.",
+        "Exactly one screen has no incoming flow and exactly one has no outgoing flow.",
+        "No flow leads from a later screen back to an earlier one.",
+        "A terminal confirmation screen offers no route onward."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [],
+    "drawbacks": [
+      "Users cannot correct a mistake made on an earlier screen.",
+      "Any screen past the first becomes unreachable once the user moves on.",
+      "The design cannot be implemented as specified without inventing missing navigation."
+    ],
+    "effects": {
+      "ux_impacts": ["recoverability", "orientation", "freedom"]
+    },
+    "tags": [
+      "navigation", "anti-pattern", "flows", "dead-end", "linear", "funnel", "back", "return"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-03", "UIKB-NAV-04"]
+  },
+  {
+    "id": "UIKB-ANTI-02",
+    "name": "Authentication Wall Over Public Content",
+    "type": "anti_pattern",
+    "description": "A sign-in screen is placed at the entrance of an application whose requirements describe functionality available without an account, so browsing, searching, or even evaluating the product becomes impossible until the user registers. It usually happens because an authentication requirement is listed first in the input and is read as the first step of the application rather than as a gate on the specific functionality it names. Note that the opposite shape is legitimate: in an internal or private application where every actor is an authenticated role, sign-in genuinely is the entry point. The distinguishing evidence is in the requirements themselves — the actors assigned to each requirement, and any wording that scopes authentication to particular functionality, such as authenticating before accessing saved data.",
+    "applicability": {
+      "preconditions": [
+        "An authentication requirement appears early in the input.",
+        "Other requirements name a guest, visitor, or anonymous actor."
+      ],
+      "when_not_to_use": [
+        "A sign-in screen is the only screen with no incoming flow, while guest actors exist in the input.",
+        "Requirements performed by an anonymous actor sit behind the sign-in screen.",
+        "A requirement scopes authentication to particular data, but the gate covers everything.",
+        "A public-facing product cannot be browsed before registering."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [],
+    "drawbacks": [
+      "Contradicts requirements that explicitly assign functionality to unauthenticated actors.",
+      "Blocks evaluation of the product, which is fatal for anything public-facing.",
+      "Misplaces the access boundary, so the design cannot be built as specified."
+    ],
+    "effects": {
+      "ux_impacts": ["conversion", "access clarity", "trust"]
+    },
+    "tags": [
+      "anti-pattern", "auth", "authentication", "login", "guest", "public", "access", "permissions", "gate"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-10"]
+  },
+  {
+    "id": "UIKB-ANTI-03",
+    "name": "Orphan Section",
+    "type": "anti_pattern",
+    "description": "A screen exists and is traced to a requirement, but no flow leads to it from anywhere the user can already be, so it can only be reached by typing its route directly. Back-office and administration areas are the usual victims, because the requirement that motivates them describes what an administrator does once inside without ever saying how they get there. A self-loop makes the defect harder to spot, since the screen technically appears in the flow list while remaining unreachable. Every screen needs at least one inbound flow from a screen reachable from an entry point, whether through a hub, a navigation shell, or a direct link.",
+    "applicability": {
+      "preconditions": [
+        "A requirement describes a role-specific area without describing how it is entered.",
+        "The application has areas used by an actor different from the primary one."
+      ],
+      "when_not_to_use": [
+        "A screen has no inbound flow from any other screen.",
+        "A screen's only flow is a self-loop.",
+        "A screen has outgoing flows but no incoming ones.",
+        "An administration or back-office area appears with no route into it."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [],
+    "drawbacks": [
+      "The functionality is unusable despite being specified and traced.",
+      "Traceability looks complete while coverage is not, hiding the gap from review.",
+      "A self-loop can satisfy naive connectivity checks without providing any navigation."
+    ],
+    "effects": {
+      "ux_impacts": ["findability", "coverage", "completeness"]
+    },
+    "tags": [
+      "anti-pattern", "navigation", "unreachable", "orphan", "admin", "back-office", "permissions", "manage"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-01", "UIKB-NAV-04"]
+  },
+  {
+    "id": "UIKB-ANTI-04",
+    "name": "A Screen Per State",
+    "type": "anti_pattern",
+    "description": "Every state a screen can be in becomes its own node in the sitemap: a filtered list, an empty result, a loading indicator, a validation error, and a success message each appear as separate screens. The sitemap fills with nodes that share a route and are never navigated to as destinations, hiding the real structure among transitory states. Filtering, sorting, searching within a list, and changing a quantity all refine what is already on screen and belong as a flow from the screen to itself or as a declared capability. Empty, loading, and error conditions are feedback states of their host screen, presented inline or as an overlay, and deserve a node only when the state genuinely has its own route and its own actions.",
+    "applicability": {
+      "preconditions": [
+        "The requirements enumerate acceptance criteria for empty, error, and loading conditions.",
+        "Screens are being created per acceptance criterion rather than per destination."
+      ],
+      "when_not_to_use": [
+        "Several screens share the same route.",
+        "A screen exists whose only purpose is to display a message before returning.",
+        "Filtering or sorting a list navigates to a different screen.",
+        "Screen names describe states, such as Empty Results or Loading Products."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [],
+    "drawbacks": [
+      "The real navigation structure becomes unreadable among transitory nodes.",
+      "Duplicate routes make the specification impossible to implement literally.",
+      "Feedback that should be inline is promoted into unnecessary navigation."
+    ],
+    "effects": {
+      "ux_impacts": ["clarity", "simplicity", "implementability"]
+    },
+    "tags": [
+      "anti-pattern", "states", "empty", "loading", "error", "feedback", "filter", "sort", "search", "refresh"
+    ],
+    "related_uikb_ids": ["UIKB-NAV-06", "UIKB-NAV-02", "UIKB-NAV-09"]
+  },
+  {
+    "id": "UIKB-ANTI-05",
+    "name": "One Screen Per Requirement",
+    "type": "anti_pattern",
+    "description": "Each requirement is mapped mechanically to exactly one screen and one trace link, so the screen inventory mirrors the input list rather than the way the application is actually used. The symptom is uniformity: the same number of screens as requirements, one trace link each pairing one requirement with one user story, and flows that follow the order the requirements were written in. Real information architecture is lumpy — one requirement can span several screens, one screen commonly satisfies several requirements, and non-functional requirements such as encryption or audit trails usually justify no screen at all. Deriving screens from what users do, then tracing the requirements onto them afterwards, produces a very different and better shape than deriving one screen per requirement.",
+    "applicability": {
+      "preconditions": [
+        "The input is a numbered list of requirements in a plausible narrative order.",
+        "Screens are produced by iterating the requirement list rather than the user journeys."
+      ],
+      "when_not_to_use": [
+        "The screen count equals the functional requirement count.",
+        "Every trace link contains exactly one requirement and one user story.",
+        "Flow order matches the order requirements were listed in.",
+        "A non-functional requirement has been given a screen of its own."
+      ],
+      "requires": [],
+      "conflicts_with": []
+    },
+    "benefits": [],
+    "drawbacks": [
+      "Produces screens that match the document rather than the way the product is used.",
+      "Splits one coherent workflow across several screens and merges unrelated ones.",
+      "Traceability looks perfect while saying nothing about whether the design works."
+    ],
+    "effects": {
+      "ux_impacts": ["coherence", "task fit", "simplicity"]
+    },
+    "tags": [
+      "anti-pattern", "traceability", "requirements", "coverage", "information-architecture", "mapping"
+    ],
+    "related_uikb_ids": ["UIKB-ANTI-01"]
+  }
+]

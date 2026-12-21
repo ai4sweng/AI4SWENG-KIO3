@@ -17,6 +17,7 @@ from src.services.llm_factory import LLMFactory
 from src.services.repositories.nf_requirement_repository import NFRequirementRepository
 from src.services.repositories.requirement_repository import RequirementRepository
 from src.services.repositories.user_story_repository import UserStoryRepository
+from src.services.repositories.wireframe_repository import WireframeRepository
 from tests.features.wireframe.factories import ARTIFACTS
 
 ToolFn = AsyncFunc[[ToolDependencies, str], Any]
@@ -66,6 +67,7 @@ def client() -> Iterator[TestClient]:
         UserStoryRepository,
         RequirementRepository,
         NFRequirementRepository,
+        WireframeRepository,
     ):
         app.dependency_overrides[dependency] = lambda: None
 

@@ -78,6 +78,7 @@ def _make_deps(session: _FakeSession) -> ToolDependencies:
         user_story_repo=None,  # type: ignore[arg-type]
         requirement_repo=None,  # type: ignore[arg-type]
         nf_requirement_repo=_MockNFRequirementRepository(),
+        wireframe_repo=None,  # type: ignore[arg-type]
     )
 
 

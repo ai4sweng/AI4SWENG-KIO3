@@ -1,20 +1,19 @@
-from typing import Any
+from collections.abc import Callable
 
 import pytest
+from fastapi.testclient import TestClient
 
-from src.features.wireframe import generate_wireframes
-from src.features.wireframe.schemas import GenerateWireframesIn
-from tests.features.wireframe.factories import ARTIFACTS
+from main import app
+from src.services.repositories.wireframe_repository import WireframeRepository
+from tests.features.wireframe.factories import InMemoryWireframeRepository
 
 
 @pytest.fixture
-def pipeline_calls(monkeypatch: pytest.MonkeyPatch) -> list[GenerateWireframesIn]:
-    """Replace the engine pipeline with a stub that records its requests."""
-    calls: list[GenerateWireframesIn] = []
-
-    def _execute_pipeline(req: GenerateWireframesIn) -> dict[str, Any]:
-        calls.append(req)
-        return ARTIFACTS
-
-    monkeypatch.setattr(generate_wireframes, "execute_pipeline", _execute_pipeline)
-    return calls
+def wireframe_repo(
+    make_client: Callable[..., TestClient],
+) -> InMemoryWireframeRepository:
+    """Replace the database repository of the API with an in-memory one."""
+    # make_client clears every override when the test ends.
+    repo = InMemoryWireframeRepository()
+    app.dependency_overrides[WireframeRepository] = lambda: repo
+    return repo

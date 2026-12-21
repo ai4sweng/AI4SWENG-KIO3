@@ -102,6 +102,7 @@ def _make_deps(
         user_story_repo=None,  # type: ignore[arg-type]
         requirement_repo=repo or _FakeRepo(),  # type: ignore[arg-type]
         nf_requirement_repo=None,  # type: ignore[arg-type]
+        wireframe_repo=None,  # type: ignore[arg-type]
     )
 
 

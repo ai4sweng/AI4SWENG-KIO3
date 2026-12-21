@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from src.features.nf_requirement.models import NFRequirement
 from src.features.requirement.models import Requirement
 from src.features.user_story.models import UserStory
+from src.features.wireframe.models import Wireframe
 
 T = TypeVar("T")
 
@@ -48,3 +49,8 @@ class INFRequirementRepository(Protocol):
         self, nf_requirement_id: int, data: dict
     ) -> NFRequirement | None: ...
     async def delete(self, nf_requirement_id: int) -> bool: ...
+
+
+class IWireframeRepository(Protocol):
+    async def save(self, wireframe: Wireframe) -> Wireframe: ...
+    async def get_by_run_id(self, run_id: str) -> Wireframe | None: ...
