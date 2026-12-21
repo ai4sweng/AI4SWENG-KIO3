@@ -213,7 +213,10 @@ def make_shop_skeleton() -> WireframeSkeletonSpec:
     screen = make_architecture_screen
     screens = [
         screen(s.CATALOG, "Catalog", "search", s.CATALOG_SECTION, public, header),
-        screen(s.PRODUCT, "Product", "detail", s.CATALOG_SECTION, public, header),
+        # One page per product, so its route carries the product.
+        screen(
+            s.PRODUCT, "Product", "detail", s.CATALOG_SECTION, public, header
+        ).model_copy(update={"route": "/products/{productId}"}),
         screen(s.CART, "Cart", "workspace", s.PURCHASE_SECTION, public, header),
         screen(
             s.CHECKOUT,

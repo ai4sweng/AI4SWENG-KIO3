@@ -331,7 +331,17 @@ class UIScreenBase(StrictModel):
         str,
         Field(min_length=1, description="Short explanation of the screen purpose."),
     ]
-    route: Annotated[str, Field(min_length=1, description="URL route of the screen.")]
+    route: Annotated[
+        str,
+        Field(
+            min_length=1,
+            description=(
+                "URL route of the screen. A screen shown once per item, such as a "
+                "product or an order, carries the item's identifier as a parameter, "
+                "such as /products/{productId}."
+            ),
+        ),
+    ]
     purpose: ScreenPurpose = Field(description="Functional role of the screen.")
     notes: str = Field(
         default="",
